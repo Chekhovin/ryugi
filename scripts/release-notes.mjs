@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates a Ryugi plugin release note from conventional commits.
+// Generates an Artideck release note from conventional commits.
 //
 //   node scripts/release-notes.mjs --tag v1.98.0
 //   node scripts/release-notes.mjs --tag v1.98.0 --cloud ../ryugi-cloud --ai
@@ -11,8 +11,8 @@
 // only their subject, body, a pN id and a suggested section reach the model.
 // With --ai it asks TokenHub's Anthropic Messages API to rewrite the same
 // commits as user-facing notes, validating every link and that every feat, fix
-// and perf commit is covered; if the call or the validation fails it falls
-// back to the deterministic note (or exits 1 with --ai-strict), and in Actions
+// and perf commit is covered; a note that fails validation goes back to the
+// model once with the reason, and if that fails too it falls back to the deterministic note (or exits 1 with --ai-strict), and in Actions
 // says so in the step summary. Markdown goes to stdout.
 //
 // AI configuration:
@@ -28,15 +28,14 @@ import { CLOUD_HIDDEN_SCOPES, CLOUD_SHIPPED_PATHS, privateArea } from './release
 const REPO = 'Innei/ryugi';
 const URL = `https://github.com/${REPO}`;
 const AREA_ORDER = [
-  'Hub & CLI',
-  'Viewer',
-  'Cloud links',
+  'Artifacts',
+  'Artideck Cloud',
+  'iOS app',
+  'CLI',
   'Daemon',
-  'Skills',
-  'Hosts',
+  'Agent plugin',
   'Detect agent',
   'Docs',
-  'Brand',
   'Other',
 ];
 const LABEL_ORDER = ['New', 'Fix', 'Improved'];
@@ -46,61 +45,102 @@ const AI_KEY = process.env.RELEASE_NOTES_API_KEY;
 const AI_MODEL = process.env.RELEASE_NOTES_MODEL || 'hy4-flash';
 
 const SCOPE_AREA = {
-  'artifacts': 'Hub & CLI',
-  'hub': 'Hub & CLI',
-  'cli': 'Hub & CLI',
-  'server': 'Hub & CLI',
-  'preview': 'Hub & CLI',
-  'plugin': 'Hub & CLI',
-  'viewer': 'Viewer',
-  'runtime': 'Viewer',
-  'document': 'Viewer',
-  'artboard': 'Viewer',
-  'whiteboard': 'Viewer',
-  'slides': 'Viewer',
-  'storyboard': 'Viewer',
-  'verify': 'Viewer',
-  'report': 'Viewer',
-  'mockup': 'Viewer',
-  'html': 'Viewer',
-  'library': 'Viewer',
-  'shared': 'Viewer',
-  'cloud': 'Cloud links',
-  'publish': 'Cloud links',
-  'share': 'Cloud links',
-  'relay': 'Cloud links',
-  'daemon': 'Daemon',
-  'skills': 'Skills',
-  'brainstorming': 'Skills',
-  'executing-specs': 'Skills',
-  'using-git-worktrees': 'Skills',
-  'route': 'Skills',
-  'verifying-ui': 'Skills',
-  'interface-craft': 'Skills',
-  'skill-evals': 'Skills',
-  'evals': 'Skills',
-  'spec': 'Skills',
-  'specs': 'Skills',
-  'hooks': 'Hosts',
-  'codex': 'Hosts',
-  'antigravity': 'Hosts',
-  'pi': 'Hosts',
-  'hermes': 'Hosts',
-  'muse': 'Hosts',
-  'kimi': 'Hosts',
-  'cursor': 'Hosts',
-  'opencode': 'Hosts',
-  'readme': 'Docs',
-  'docs': 'Docs',
-  'contributing': 'Docs',
-  'upstream': 'Docs',
-  'brand': 'Brand',
+  viewer: 'Artifacts',
+  runtime: 'Artifacts',
+  document: 'Artifacts',
+  documents: 'Artifacts',
+  'document-engine': 'Artifacts',
+  artboard: 'Artifacts',
+  whiteboard: 'Artifacts',
+  slides: 'Artifacts',
+  storyboard: 'Artifacts',
+  verify: 'Artifacts',
+  report: 'Artifacts',
+  mockup: 'Artifacts',
+  html: 'Artifacts',
+  library: 'Artifacts',
+  shared: 'Artifacts',
+  comments: 'Artifacts',
+  history: 'Artifacts',
+  preview: 'Artifacts',
+  extension: 'Artifacts',
+  cloud: 'Artideck Cloud',
+  publish: 'Artideck Cloud',
+  share: 'Artideck Cloud',
+  relay: 'Artideck Cloud',
+  live: 'Artideck Cloud',
+  web: 'Artideck Cloud',
+  billing: 'Artideck Cloud',
+  team: 'Artideck Cloud',
+  spaces: 'Artideck Cloud',
+  auth: 'Artideck Cloud',
+  curation: 'Artideck Cloud',
+  assistant: 'Artideck Cloud',
+  search: 'Artideck Cloud',
+  ios: 'iOS app',
+  cli: 'CLI',
+  daemon: 'Daemon',
+  hub: 'Daemon',
+  server: 'Daemon',
+  'daemon-session-events': 'Daemon',
+  plugin: 'Agent plugin',
+  skills: 'Agent plugin',
+  brainstorming: 'Agent plugin',
+  'executing-specs': 'Agent plugin',
+  'using-git-worktrees': 'Agent plugin',
+  route: 'Agent plugin',
+  verifying: 'Agent plugin',
+  'verifying-ui': 'Agent plugin',
+  'interface-craft': 'Agent plugin',
+  spec: 'Agent plugin',
+  specs: 'Agent plugin',
+  hooks: 'Agent plugin',
+  hook: 'Agent plugin',
+  install: 'Agent plugin',
+  claude: 'Agent plugin',
+  codex: 'Agent plugin',
+  antigravity: 'Agent plugin',
+  pi: 'Agent plugin',
+  hermes: 'Agent plugin',
+  muse: 'Agent plugin',
+  kimi: 'Agent plugin',
+  cursor: 'Agent plugin',
+  opencode: 'Agent plugin',
+  omp: 'Agent plugin',
+  dsh: 'Agent plugin',
+  devin: 'Agent plugin',
+  windows: 'Agent plugin',
+  readme: 'Docs',
+  docs: 'Docs',
+  contributing: 'Docs',
+  upstream: 'Docs',
+  license: 'Docs',
+  brand: 'Other',
   'detect-agent': 'Detect agent',
 };
 
+function publicPathArea(file) {
+  if (file.startsWith('ios/')) return 'iOS app';
+  if (/^(?:skills|hooks|hook|monitors|sidecars|\.[a-z-]+-plugin)\//.test(file)) return 'Agent plugin';
+  if (/^(?:gemini-extension\.json|GEMINI\.md|index\.js)$/.test(file)) return 'Agent plugin';
+  if (file === 'README.md' || file.startsWith('docs/')) return 'Docs';
+  if (/^(?:tests|scripts|\.github)\//.test(file)) return null;
+  return 'Other';
+}
+
 // Release tooling and CI changes stay out of the deterministic note;
 // dependencies and internal refactors only reach a release as maintenance.
-const HIDDEN_SCOPES = new Set(['release', 'ci']);
+const HIDDEN_SCOPES = new Set([
+  'release',
+  'ci',
+  'version-bump',
+  'lint',
+  'deps',
+  'evals',
+  'skill-evals',
+  'bootstrap-eval',
+  'ios-qa',
+]);
 const TYPE_LABEL = { feat: 'New', fix: 'Fix', perf: 'Improved', style: 'Improved' };
 // The prompt alone did not keep the model from writing CI commits up as features.
 const AI_HIDDEN_TYPES = new Set(['ci', 'test', 'build']);
@@ -114,36 +154,48 @@ const SUBJECT_OVERRIDES = {
     'the storyboard type: a row in the type table for product demo videos, and comments on storyboards wake the agent',
 };
 
-const AI_SYSTEM_PROMPT = `You write release notes for Ryugi, a plugin that gives coding agents interactive artifacts (artboards, documents, whiteboards, slides, storyboards) they publish and collect comments on.
+const AI_SYSTEM_PROMPT = `You write the release notes for Artideck. Coding agents use Artideck to make artifacts (design documents, artboards of UI mockups, whiteboards, slides, storyboards, HTML pages, data reports and verify reports) that people read, comment on and answer, and the comments go back to the agent.
 
-Audience: developers who use Ryugi inside a coding agent. They want to know what changed in how they work, not which files changed.
+Readers are people who use Artideck, not the people who build it: developers who work with Artideck through their coding agent, teammates who open a link someone shared, and iPhone users. They read the note to learn what they can now do, what works better and what stopped going wrong in the part of Artideck they use. Write product documentation from their seat, not an engineering changelog.
 
-Each commit is either public (it has a sha, stat and diff) or private (marked "private": true, with an id such as "p3" and only its subject and body). Private commits come from a closed repository: describe them from their subject and body only, never invent a link or an identifier for them. Each commit may carry an "area": the section its changes most likely belong to. Follow it unless the subject and body clearly say otherwise.
+Artideck is several products. Put each change under the product where the reader meets it:
+- Artifacts: what an artifact shows and lets you do wherever it opens, on your computer or on Cloud: documents, artboards, whiteboards, slides, storyboards, HTML pages, reports, verify reports, and the comments, questions and versions on them.
+- Artideck Cloud: artideck.dev in the browser. Publishing an artifact to get a share link, links that stay in sync with your computer, the dashboard of your artifacts, sign-in, plans and teams.
+- iOS app: Artideck for iPhone. Reading and commenting on artifacts, answering the agent's questions, following and steering agent sessions away from the computer.
+- CLI: the adeck command your agent runs, and you can run yourself: creating, opening, checking and publishing artifacts, signing in.
+- Daemon: adeck-daemon, the background service on your computer. It serves your artifacts at the local address the browser opens, keeps live links up to date, and runs the agent sessions you start from your phone.
+- Agent plugin: what your coding agent does with Artideck. Its skills (brainstorming, specs, verifying), comments reaching the agent, and setup for each supported agent (Claude Code, Codex, Cursor and others).
+- Detect agent, Docs, Other: as their names say.
 
-Sections:
-- Hub & CLI: the local hub, the ryugi command, publishing from the agent, previews.
-- Viewer: artifact types and what they look like or let you do (documents, artboards, whiteboards, slides, storyboards, verify reports).
-- Cloud links: published share links, Cloud pages and live sync.
-- Daemon: the resident daemon that starts and steers agent sessions from the phone.
-- Skills, Hosts, Detect agent, Docs, Brand, Other: as their names say.
+Each commit is either public (it has a sha, stat and diff) or private (marked "private": true, with an id such as "p3" and only its subject and body). Private commits come from a closed repository: describe them from their subject and body only, never invent a link or an identifier for them. A commit may carry an "area": the product its changed files belong to. Follow it unless the subject and body clearly show the reader meets the change somewhere else.
 
-Rules:
-- Open with a lead paragraph of one or two sentences when the release contains a feature (feat) or more than one user-facing change. Skip it for a single fix, a version bump, or a maintenance release.
-- Then area sections in this order, omitting empty ones: ## Hub & CLI, ## Viewer, ## Cloud links, ## Daemon, ## Skills, ## Hosts, ## Detect agent, ## Docs, ## Brand, ## Other.
-- Each bullet is "**Short title** — one sentence, two at most, on the user-visible change." Keep the bold title under six words. Write for someone deciding whether to upgrade, not for someone reviewing the diff.
-- No file paths, command flags, option names, internal identifiers, line counts, file lists, pixel sizes or other measurements and internal limits. Mention a command only when the user must type it.
-- Merge commits that describe one change into one bullet. Each change appears once; do not repeat the same work in two sections.
-- Skip README, package metadata, specs, tests, CI, refactors, and routine dependency bumps. When every commit is documentation, write a single ## Docs bullet instead of a maintenance line.
+How to write:
+- Open with one or two sentences on what the release means for its readers when it has a feature or more than one change they will notice. Skip it for a single fix, a version bump or a maintenance release.
+- Then the sections in this order, omitting empty ones: ## Artifacts, ## Artideck Cloud, ## iOS app, ## CLI, ## Daemon, ## Agent plugin, ## Detect agent, ## Docs, ## Other.
+- Each bullet is "**Title** — one sentence, two at most." The title names what the reader gets, in under six words. The sentence says what they can now do or what now behaves differently, in the words they see on screen: buttons, menus, pages and artifact types.
+- Tell a fix by the symptom the reader saw, not its cause: "Documents with a horizontal rule open again on iPhone."
+- Tell speed and resource work by the effect the reader feels ("Large artboards pan without stutter"), never by the technique.
+- Never name internals: modules, services, protocols, sockets, polling, retries, queues, watchers, ops, caches, rendering engines, programming languages, internal code names, file paths, flags, option names, identifiers, measurements or limits. Mention a command only when the reader types it.
+- A change the reader cannot notice (plumbing, groundwork for a later feature, test tooling, a model or state moved elsewhere) gets no bullet of its own. Fold such changes into one closing bullet of their section: "**Reliability** — " and what is steadier, in the reader's words; or, when nothing about them is noticeable, "**Under the hood** — Groundwork for upcoming changes."
+- Keep a section to six bullets or fewer. Give bullets to the changes a reader would most want to hear about; fold the remaining small fixes and visual touches into one closing bullet, "**Polish** — " followed by one sentence naming at most three of them, citing all of them.
+- Merge commits that describe one change into one bullet. Each change appears once; do not repeat it in two sections.
+- Skip README, package metadata, specs and design plans, tests, CI, refactors and routine dependency bumps. When every commit is documentation, write a single ## Docs bullet instead of a maintenance line.
 - End every bullet with what it covers: first the links of its public commits, ([abc1234](https://github.com/Innei/ryugi/commit/FULL_SHA)), separated by ", " for several; then the ids of its private commits in square brackets, [p2] or [p2, p5]. Every bullet ends with at least one link or id. The ids are removed before publishing.
-- Every feat, fix and perf commit must be covered by some bullet.
+- Every feat, fix and perf commit must be cited by some bullet, including the ones folded into a closing bullet. Check each one before you answer.
 - If there are no commits, or nothing user-facing remains, output exactly one line: "Version bump only." or "Maintenance release: dependency and tooling updates."
 - No Full Changelog line; it is appended later. Output only Markdown, no code fence. English, no emojis, no marketing adjectives.
 
 Shape, not content:
-## Viewer
+Large shared artboards open as a guided tour, and the iPhone app answers the agent's questions.
 
-- **Design docs as the spec** — An approved design document now serves as the spec; the spec file only points to it, and approval is a question on the doc itself. ([8ace8fe](https://github.com/Innei/ryugi/commit/8ace8fe69234632a2e1e3619fefe82f707261819))
-- **Comments wake the agent** — A comment on a storyboard now wakes the agent that made it. [p4]`;
+## Artifacts
+
+- **Guided tour of large boards** — People you share a large artboard with walk through it section by section with the arrow keys. [p3]
+
+## iOS app
+
+- **Answer questions on iPhone** — A question the agent asks in a document is answered from a menu on the question itself. ([8ace8fe](https://github.com/Innei/ryugi/commit/8ace8fe69234632a2e1e3619fefe82f707261819)) [p4]
+- **Reliability** — Documents with a horizontal rule open again. [p5, p6]`;
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const gitIn = (dir, ...args) =>
@@ -214,10 +266,20 @@ function parseSubject(raw) {
   return { type: m[1], scope: m[2] || '', subject: stripped.slice(colon + 1).trim() };
 }
 
-function areaFor(parsed) {
+function areaFor(parsed, files = []) {
   if (parsed.type === 'docs') return 'Docs';
   if (HIDDEN_SCOPES.has(parsed.scope)) return null;
-  return SCOPE_AREA[parsed.scope] ?? 'Other';
+  if (parsed.scope !== 'artifacts' && SCOPE_AREA[parsed.scope]) return SCOPE_AREA[parsed.scope];
+  const counts = new Map();
+  for (const f of files) {
+    const area = publicPathArea(f);
+    if (area) counts.set(area, (counts.get(area) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? SCOPE_AREA[parsed.scope] ?? 'Other';
+}
+
+function changedFiles(dir, sha) {
+  return gitIn(dir, 'show', '--name-only', '--format=', sha).split('\n').filter(Boolean);
 }
 
 function tidySubject(subject) {
@@ -275,16 +337,18 @@ function cloudCommits(dir, from, tag) {
   }
   return readCommits(start, end, dir, CLOUD_SHIPPED_PATHS)
     .filter((row) => !isReleaseCommit(row.subject))
-    .filter((row) => !CLOUD_HIDDEN_SCOPES.has(parseSubject(row.subject)?.scope))
-    .map((row) => ({
-      ...row,
-      private: true,
-      files: gitIn(dir, 'show', '--name-only', '--format=', row.sha).split('\n').filter(Boolean),
-    }));
+    .filter((row) => {
+      const scope = parseSubject(row.subject)?.scope;
+      return !CLOUD_HIDDEN_SCOPES.has(scope) && !HIDDEN_SCOPES.has(scope);
+    })
+    .map((row) => ({ ...row, private: true, files: changedFiles(dir, row.sha) }))
+    .filter((row) => privateArea(parseSubject(row.subject) ?? { scope: '' }, row.files, SCOPE_AREA));
 }
 
 function publicCommits(rows, scope) {
-  const filtered = rows.filter((c) => !isReleaseCommit(c.subject));
+  const filtered = rows
+    .filter((c) => !isReleaseCommit(c.subject))
+    .map((c) => ({ ...c, files: c.files ?? changedFiles(root, c.sha) }));
   return scope ? filtered.filter((c) => parseSubject(c.subject)?.scope === scope) : filtered;
 }
 
@@ -303,7 +367,9 @@ function renderDeterministic({ tag, from, rows, scope, privateRows = [] }) {
     if (!parsed) continue;
     if (row.private && parsed.type === 'docs') continue;
     if (!TYPE_LABEL[parsed.type] && parsed.type !== 'docs') continue;
-    const area = row.private ? privateArea(parsed, row.files, SCOPE_AREA) : areaFor(parsed);
+    const area = row.private
+      ? privateArea(parsed, row.files, SCOPE_AREA)
+      : areaFor(parsed, row.files);
     if (!area) continue;
     const subject = SUBJECT_OVERRIDES[row.sha] ?? parsed.subject;
     const key = `${area}\x00${subject.replace(/\s*\(#\d+\)$/, '')}`;
@@ -342,6 +408,7 @@ function renderDeterministic({ tag, from, rows, scope, privateRows = [] }) {
 
 function forAi(row) {
   const parsed = parseSubject(row.subject);
+  if (row.private && parsed?.type === 'docs') return false;
   return !AI_HIDDEN_TYPES.has(parsed?.type) && !HIDDEN_SCOPES.has(parsed?.scope);
 }
 
@@ -353,9 +420,10 @@ function aiCommitPayload(row) {
   }
   let diff = git('show', '--format=', '--unified=2', '--no-color', row.sha);
   if (diff.length > 8000) diff = `${diff.slice(0, 8000)}\n[…diff truncated…]`;
+  const area = parsed && areaFor(parsed, row.files);
   return {
     sha: row.sha,
-    ...(parsed && areaFor(parsed) ? { area: areaFor(parsed) } : {}),
+    ...(area ? { area } : {}),
     subject: row.subject,
     body: row.body,
     stat: git('show', '--stat', '--format=', row.sha).trim(),
@@ -376,19 +444,21 @@ function fitDiffs(entries, budget) {
   });
 }
 
-async function callAi(tag, from, commits) {
-  if (!AI_KEY) throw new Error('no API key (set RELEASE_NOTES_API_KEY)');
+function aiRequest(tag, from, commits) {
   const payload = commits.map(aiCommitPayload);
   fitDiffs(
     payload.filter((entry) => !entry.private),
     AI_DIFF_BUDGET,
   );
+  return JSON.stringify({ tag, previous: from, commits: payload });
+}
+
+async function callAi(messages) {
+  if (!AI_KEY) throw new Error('no API key (set RELEASE_NOTES_API_KEY)');
   const body = {
     model: AI_MODEL,
     system: AI_SYSTEM_PROMPT,
-    messages: [
-      { role: 'user', content: JSON.stringify({ tag, previous: from, commits: payload }) },
-    ],
+    messages,
     max_tokens: 4000,
     temperature: 0.2,
     // hy4-flash reasons at high effort by default, and that reasoning counts
@@ -469,7 +539,7 @@ function normalizeAi(text, rows, privateRows) {
     .filter(
       ([key, row]) => AI_REQUIRED_TYPES.has(parseSubject(row.subject)?.type) && !cited.has(key),
     )
-    .map(([, row]) => row.subject);
+    .map(([key, row]) => `${row.subject} (${row.private ? key : key.slice(0, 7)})`);
   if (missing.length) throw new Error(`note leaves out ${missing.join('; ')}`);
   return out;
 }
@@ -506,11 +576,24 @@ async function main() {
     const privateForAi = privateRows
       .filter(forAi)
       .map((row, index) => ({ ...row, id: `p${index + 1}` }));
-    const content = normalizeAi(
-      await callAi(args.tag, from, [...commits, ...privateForAi]),
-      commits,
-      privateForAi,
-    );
+    const messages = [
+      { role: 'user', content: aiRequest(args.tag, from, [...commits, ...privateForAi]) },
+    ];
+    const first = await callAi(messages);
+    let content;
+    try {
+      content = normalizeAi(first, commits, privateForAi);
+    } catch (error) {
+      console.error(`release-notes: asking again: ${error.message}`);
+      messages.push(
+        { role: 'assistant', content: first },
+        {
+          role: 'user',
+          content: `The note failed a check: ${error.message}. Fix that and output the whole note again.`,
+        },
+      );
+      content = normalizeAi(await callAi(messages), commits, privateForAi);
+    }
     process.stdout.write(`${content}\n\n${footer(from, args.tag)}\n`);
   } catch (error) {
     const warning = process.env.GITHUB_ACTIONS === 'true' ? '::warning::' : '';

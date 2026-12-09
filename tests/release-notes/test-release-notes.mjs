@@ -91,6 +91,12 @@ before(() => {
   shas.ci = commit(pub, 'ci(release): reuse the binaries of an earlier release', {
     '.github/workflows/release.yml': 'name: Release\n',
   });
+  shas.ios = commit(pub, 'feat(ios): answer ask tags from a native menu', {
+    'ios/Artideck/AskMenu.swift': 'struct AskMenu {}\n',
+  });
+  shas.launcher = commit(pub, 'fix(artifacts): the launcher finds the CLI after an update', {
+    'skills/artifacts/app/ryugi.cjs': 'module.exports = 1;\n',
+  });
   commit(pub, 'chore: release 1.1.0', { 'package.json': '{"version":"1.1.0"}\n' });
   git(pub, 'tag', 'v1.1.0');
   for (let i = 0; i < 6; i++) {
@@ -105,7 +111,7 @@ before(() => {
   git(pub, 'tag', 'v1.2.0');
 
   init(cloud);
-  commit(cloud, 'chore: init', { 'README.md': 'cloud\n' });
+  shas.cloudInit = commit(cloud, 'chore: init', { 'README.md': 'cloud\n' });
   git(cloud, 'tag', 'artifacts-v1.0.0');
   shas.hub = commit(cloud, 'feat(hub): the hub restarts itself after an update', {
     'packages/artifacts/src/core/server/restart.ts': 'export const restart = 1;\n',
@@ -125,6 +131,15 @@ before(() => {
   shas.web = commit(cloud, 'feat(web): the dashboard shows team spaces', {
     'web/src/spaces.tsx': 'export const spaces = 1;\n',
   });
+  shas.cli = commit(cloud, 'feat(artifacts): adeck open prints the local address', {
+    'packages/artifacts/src/core/cli/commands/open.ts': 'export const open = 1;\n',
+  });
+  shas.admin = commit(cloud, 'feat(admin): the overview shows weekly signups', {
+    'admin/src/overview.tsx': 'export const overview = 1;\n',
+  });
+  shas.analytics = commit(cloud, 'feat(artifacts): count publishes per surface', {
+    'src/analytics/publish.ts': 'export const count = 1;\n',
+  });
   commit(cloud, 'chore(artifacts): release 1.1.0', {
     'packages/artifacts/package.json': '{"version":"1.1.0"}\n',
   });
@@ -133,11 +148,33 @@ before(() => {
 
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-test('private changes from ryugi-cloud land in their sections without a link', async () => {
+test('changes are grouped by the product a user meets them in', async () => {
   const { code, stdout } = await run(['--tag', 'v1.1.0', '--cloud', cloud]);
   assert.equal(code, 0);
   const sections = [...stdout.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
-  assert.deepEqual(sections, ['Hub & CLI', 'Viewer', 'Cloud links', 'Daemon', 'Skills']);
+  assert.deepEqual(sections, [
+    'Artifacts',
+    'Artideck Cloud',
+    'iOS app',
+    'CLI',
+    'Daemon',
+    'Agent plugin',
+  ]);
+  const section = (name) => stdout.split('## ' + name + '\n')[1].split('\n## ')[0];
+  assert.match(section('Artifacts'), /Evidence tables wrap long cells/);
+  assert.match(section('Artideck Cloud'), /A published link opens on the latest version/);
+  assert.match(section('Artideck Cloud'), /The dashboard shows team spaces/);
+  assert.match(section('iOS app'), /Answer ask tags from a native menu/);
+  assert.match(section('CLI'), /Adeck open prints the local address/);
+  assert.match(section('Daemon'), /The hub restarts itself after an update/);
+  assert.match(section('Daemon'), /The daemon resumes a session after sleep/);
+  assert.match(section('Agent plugin'), /Brainstorming asks one question at a time/);
+  assert.match(section('Agent plugin'), /The launcher finds the CLI after an update/);
+});
+
+test('private changes from ryugi-cloud land without a link', async () => {
+  const { code, stdout } = await run(['--tag', 'v1.1.0', '--cloud', cloud]);
+  assert.equal(code, 0);
   assert.match(stdout, /^- \*\*New\*\* — The hub restarts itself after an update$/m);
   assert.match(stdout, /^- \*\*Fix\*\* — Evidence tables wrap long cells$/m);
   assert.match(stdout, /^- \*\*New\*\* — A published link opens on the latest version$/m);
@@ -145,9 +182,10 @@ test('private changes from ryugi-cloud land in their sections without a link', a
   assert.ok(stdout.includes('/commit/' + shas.skills + ')'));
 });
 
-test('cloud changes outside what ships, and cloud release commits, stay out', async () => {
+test('internal cloud tools, and cloud release commits, stay out', async () => {
   const { stdout } = await run(['--tag', 'v1.1.0', '--cloud', cloud]);
-  assert.doesNotMatch(stdout, /dashboard shows team spaces/);
+  assert.doesNotMatch(stdout, /weekly signups/);
+  assert.doesNotMatch(stdout, /publishes per surface/);
   assert.doesNotMatch(stdout, /release 1\.1\.0/i);
   for (const sha of [shas.hub, shas.verify, shas.link, shas.daemon]) {
     assert.ok(!stdout.includes(sha.slice(0, 7)), 'private sha ' + sha + ' leaked');
@@ -162,7 +200,7 @@ test('a missing ryugi-cloud tag stops the note instead of leaving the changes ou
     assert.notEqual(code, 0);
     assert.match(stderr, /artifacts-v1\.0\.0/);
   } finally {
-    git(cloud, 'tag', 'artifacts-v1.0.0', 'HEAD~7');
+    git(cloud, 'tag', 'artifacts-v1.0.0', shas.cloudInit);
   }
 });
 
@@ -183,7 +221,6 @@ test('the AI sees private commits by subject and body only, never their diff', a
     assert.equal(server.headers[0]['anthropic-version'], '2023-06-01');
     assert.equal(server.headers[0]['x-api-key'], 'test-key');
     assert.deepEqual(request.thinking, { type: 'disabled' });
-    assert.match(request.system, /^You write release notes for Ryugi/);
     const commits = JSON.parse(request.messages[0].content).commits;
     const hub = commits.find((c) => c.subject.includes('hub restarts'));
     assert.equal(hub.private, true);
@@ -192,35 +229,47 @@ test('the AI sees private commits by subject and body only, never their diff', a
     assert.equal(hub.stat, undefined);
     const skills = commits.find((c) => c.sha === shas.skills);
     assert.ok(skills.diff.includes('one question'));
-    assert.ok(!commits.some((c) => c.subject.includes('team spaces')));
+    assert.equal(commits.find((c) => c.subject.includes('team spaces')).area, 'Artideck Cloud');
+    assert.ok(!commits.some((c) => c.subject.includes('weekly signups')));
+    assert.ok(!commits.some((c) => c.subject.includes('publishes per surface')));
   } finally {
     server.close();
   }
 });
 
-const FULL_NOTE = [
-  '## Hub & CLI',
-  '',
-  '- **Hub restarts itself** — After an update the hub comes back on its own. [p1]',
-  '',
-  '## Viewer',
-  '',
-  '- **Tables wrap** — Long cells in evidence tables wrap. [p2]',
-  '',
-  '## Cloud links',
-  '',
-  '- **Links open the latest** — A published link opens on the latest version. [p3]',
-  '',
-  '## Daemon',
-  '',
-  '- **Resume after sleep** — Sessions resume after the machine sleeps. [p4]',
-  '',
-  '## Skills',
-  '',
-  '- **One question** — Brainstorming asks one at a time. ([abc](https://github.com/Innei/ryugi/commit/' +
-    shas.skills +
-    '))',
-].join('\n');
+const fullNote = () =>
+  [
+    '## Artifacts',
+    '',
+    '- **Tables wrap** — Long cells in evidence tables wrap. [p2]',
+    '',
+    '## Artideck Cloud',
+    '',
+    '- **Links open the latest** — A published link opens on the latest version. [p3]',
+    '- **Team spaces** — The dashboard shows team spaces. [p5]',
+    '',
+    '## iOS app',
+    '',
+    '- **Answer from a menu** — Questions in a document are answered from a menu. ' + '([abc](https://github.com/Innei/ryugi/commit/' + shas.ios + '))',
+    '',
+    '## CLI',
+    '',
+    '- **Open shows the address** — Opening an artifact prints where it is. [p6]',
+    '',
+    '## Daemon',
+    '',
+    '- **Restarts after updates** — After an update it comes back on its own. [p1]',
+    '- **Resume after sleep** — Sessions resume after the machine sleeps. [p4]',
+    '',
+    '## Agent plugin',
+    '',
+    '- **One question** — Brainstorming asks one at a time. ' + '([abc](https://github.com/Innei/ryugi/commit/' + shas.skills + '))',
+    '- **Launcher after updates** — The agent finds Artideck after an update. ' + '([abc](https://github.com/Innei/ryugi/commit/' + shas.launcher + '))',
+  ].join('\n');
+let FULL_NOTE;
+before(() => {
+  FULL_NOTE = fullNote();
+});
 
 const aiEnv = (server) => ({
   RELEASE_NOTES_API_URL: server.url,
@@ -237,7 +286,7 @@ test('an AI bullet about a private change carries its marker, which the note dro
     assert.equal(code, 0);
     assert.match(
       stdout,
-      /^- \*\*Hub restarts itself\*\* — After an update the hub comes back on its own\.$/m,
+      /^- \*\*Restarts after updates\*\* — After an update it comes back on its own\.$/m,
     );
     assert.doesNotMatch(stdout, /\[p\d/);
     assert.match(
@@ -256,9 +305,12 @@ test('the AI gets an id and a suggested section for each commit, and no CI commi
     const commits = JSON.parse(server.requests[0].messages[0].content).commits;
     const hub = commits.find((c) => c.subject.includes('hub restarts'));
     assert.equal(hub.id, 'p1');
-    assert.equal(hub.area, 'Hub & CLI');
+    assert.equal(hub.area, 'Daemon');
     assert.equal(commits.find((c) => c.subject.includes('resumes a session')).area, 'Daemon');
-    assert.equal(commits.find((c) => c.sha === shas.skills).area, 'Skills');
+    assert.equal(commits.find((c) => c.subject.includes('adeck open')).area, 'CLI');
+    assert.equal(commits.find((c) => c.sha === shas.skills).area, 'Agent plugin');
+    assert.equal(commits.find((c) => c.sha === shas.launcher).area, 'Agent plugin');
+    assert.equal(commits.find((c) => c.sha === shas.ios).area, 'iOS app');
     assert.ok(!commits.some((c) => c.sha === shas.ci), 'ci commit reached the model');
     assert.ok(
       !commits.some((c) => c.subject.includes('restart test')),
@@ -269,8 +321,31 @@ test('the AI gets an id and a suggested section for each commit, and no CI commi
   }
 });
 
-test('an AI note that leaves out a feature falls back', async () => {
-  const note = FULL_NOTE.replace(/\n\n## Daemon\n\n[^\n]*/, '');
+test('an AI note that leaves out a feature is sent back once with the reason', async () => {
+  const note = FULL_NOTE.replace(/\n- \*\*Resume after sleep[^\n]*/, '');
+  const server = await stub((request) => (request.messages.length === 1 ? note : FULL_NOTE));
+  try {
+    const { code, stdout } = await run(
+      ['--tag', 'v1.1.0', '--cloud', cloud, '--ai-strict'],
+      aiEnv(server),
+    );
+    assert.equal(code, 0);
+    assert.match(stdout, /Resume after sleep/);
+    assert.equal(server.requests.length, 2);
+    const [, second] = server.requests;
+    assert.deepEqual(
+      second.messages.map((m) => m.role),
+      ['user', 'assistant', 'user'],
+    );
+    assert.equal(second.messages[1].content, note);
+    assert.match(second.messages[2].content, /the daemon resumes a session after sleep/);
+  } finally {
+    server.close();
+  }
+});
+
+test('an AI note that leaves out a feature twice falls back', async () => {
+  const note = FULL_NOTE.replace(/\n- \*\*Resume after sleep[^\n]*/, '');
   const server = await stub(() => note);
   try {
     const { code, stderr } = await run(
@@ -285,7 +360,7 @@ test('an AI note that leaves out a feature falls back', async () => {
 });
 
 test('an AI note that leaves out a public fix falls back', async () => {
-  const note = FULL_NOTE.replace(/\n\n## Skills\n\n[^\n]*/, '');
+  const note = FULL_NOTE.replace(/\n- \*\*One question[^\n]*/, '');
   const server = await stub(() => note);
   try {
     const { code, stderr } = await run(

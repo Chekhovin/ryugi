@@ -1,38 +1,54 @@
-export const CLOUD_SHIPPED_PATHS = ['packages/artifacts', 'packages/shared', 'daemon'];
-export const CLOUD_HIDDEN_SCOPES = new Set([
-  'release',
-  'ci',
+export const CLOUD_SHIPPED_PATHS = [
+  'packages/artifacts',
+  'packages/shared',
+  'packages/document-engine',
+  'packages/extension',
+  'daemon',
   'web',
-  'landing',
+  'src',
+];
+export const CLOUD_HIDDEN_SCOPES = new Set([
   'admin',
-  'billing',
-  'monitor',
-  'worker',
-  'seo',
+  'analytics',
+  'campaigns',
+  'db',
+  'design',
+  'growth',
+  'landing',
   'legal',
+  'lifecycle',
+  'lifecycle-mail',
+  'mail',
+  'maintenance',
+  'monitor',
+  'og',
+  'seo',
+  'waitlist',
+  'worker',
 ]);
 
+const INTERNAL_PATH =
+  /^(?:src\/(?:admin|analytics|campaigns|lifecycle|maintenance|monitor|og|waitlist)\/|(?:web|packages\/[^/]+)\/(?:test|tests)\/)/;
+
 function pathArea(file) {
-  if (/(?:^|\/)daemon\//.test(file)) return 'Daemon';
+  if (!CLOUD_SHIPPED_PATHS.some((p) => file.startsWith(`${p}/`))) return null;
+  if (INTERNAL_PATH.test(file)) return null;
+  if (file.startsWith('daemon/')) return 'Daemon';
+  if (file.startsWith('web/') || file.startsWith('src/')) return 'Artideck Cloud';
   if (/^packages\/artifacts\/src\/core\/(?:cli|server)\/.*(?:cloud|publish|share|relay)/.test(file))
-    return 'Cloud links';
-  if (
-    file.startsWith('packages/shared/') ||
-    /^packages\/artifacts\/src\/(?:core\/viewer|artboard|document|html|mockup|report|slides|storyboard|verify|whiteboard)\//.test(
-      file,
-    )
-  )
-    return 'Viewer';
-  return 'Hub & CLI';
+    return 'Artideck Cloud';
+  if (file.startsWith('packages/artifacts/src/core/cli/')) return 'CLI';
+  if (file.startsWith('packages/artifacts/src/core/server/')) return 'Daemon';
+  return /^packages\/artifacts\/[^/]+$/.test(file) ? 'CLI' : 'Artifacts';
 }
 
 export function privateArea(parsed, files, scopeArea) {
-  if (parsed.scope !== 'artifacts' && scopeArea[parsed.scope]) return scopeArea[parsed.scope];
   const counts = new Map();
   for (const f of files) {
-    if (!CLOUD_SHIPPED_PATHS.some((p) => f.startsWith(`${p}/`))) continue;
     const area = pathArea(f);
-    counts.set(area, (counts.get(area) ?? 0) + 1);
+    if (area) counts.set(area, (counts.get(area) ?? 0) + 1);
   }
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Hub & CLI';
+  if (!counts.size) return null;
+  if (parsed.scope !== 'artifacts' && scopeArea[parsed.scope]) return scopeArea[parsed.scope];
+  return [...counts].sort((a, b) => b[1] - a[1])[0][0];
 }
