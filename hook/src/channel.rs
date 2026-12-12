@@ -228,6 +228,18 @@ fn decorate(mut event: Value, host: &str, session: &str) -> Value {
     let project = event["project"].as_str().unwrap_or_default().to_string();
     let artifact = event["artifact"].as_str().unwrap_or_default().to_string();
     let section = section_for(&event);
+    if event.get("type").and_then(Value::as_str) == Some("ryugi-edits") {
+        if let Some(map) = event.as_object_mut() {
+            let command = format!(
+                "node {} changes --artifact {artifact} --project-dir {}",
+                quote(&launcher),
+                quote(&project)
+            );
+            map.insert("command".into(), json!(command));
+            map.insert("reader".into(), json!({"host": host, "session": session}));
+        }
+        return event;
+    }
     if let Some(map) = event.as_object_mut() {
         map.insert("command".into(), json!(command(&launcher, &project, &artifact, section)));
         map.insert("argv".into(), json!(list_argv(&launcher, &project, &artifact, section)));

@@ -407,3 +407,19 @@ fn a_claude_watch_reconnects_as_the_session_its_process_moved_to() {
     crate::follow::record(&s.home, "4242", "9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f");
     until(|| hub.received().iter().any(|m| m["t"] == "hello" && m["session"] == "9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f"));
 }
+
+#[test]
+fn page_edit_events_point_at_changes_and_are_not_read_as_comments() {
+    let event = decorate(
+        json!({"type": "ryugi-edits", "project": "/p", "artifact": "artboard/home", "edits": 1, "changes": ["x"]}),
+        "claude",
+        "s1",
+    );
+    assert!(event["command"].as_str().unwrap().contains(" changes --artifact artboard/home --project-dir '/p'"));
+    assert!(event.get("argv").is_none());
+    assert!(event.get("deliver").is_none());
+    assert_eq!(
+        crate::queue::key_of("/p", "artboard/home", Some("ryugi-edits")),
+        "/p\0artboard/home\0edits"
+    );
+}

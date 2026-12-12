@@ -313,10 +313,7 @@ fn edit_reminders(root: &Path, mine: &Mine) -> String {
     if waiting.is_empty() {
         return String::new();
     }
-    format!(
-        "Page source edited in the viewer since you last read it: {}. Read with `changes --artifact <type>/<id>` before writing those pages.",
-        waiting.join(", ")
-    )
+    format!("Page source edited in the viewer since your last read of its changes: {}.", waiting.join(", "))
 }
 
 fn preview_reminders(root: &Path, key: &str, mine: &Mine) -> String {
