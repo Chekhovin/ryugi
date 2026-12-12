@@ -289,6 +289,36 @@ fn comment_reminders(root: &Path, key: &str, mine: &Mine) -> String {
     format!("{head}{}{rest}.", named.join(", "))
 }
 
+fn edit_reminders(root: &Path, mine: &Mine) -> String {
+    let state = root.join(".state/artboard");
+    let mut waiting = Vec::new();
+    for id in sorted_dir(&root.join("artboard")) {
+        if !mine.has(&format!("artboard/{id}")) {
+            continue;
+        }
+        let Some(log) = read_json(&state.join(&id).join("edit-changes.json")) else { continue };
+        let seen = read_json(&state.join(&id).join("edit-seen.json"))
+            .and_then(|v| v.get("seq").and_then(Value::as_f64))
+            .unwrap_or(0.0);
+        let unread = log
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|entry| entry.get("seq").and_then(Value::as_f64).is_some_and(|seq| seq > seen))
+            .count();
+        if unread > 0 {
+            waiting.push(format!("artboard/{id} ({unread})"));
+        }
+    }
+    if waiting.is_empty() {
+        return String::new();
+    }
+    format!(
+        "Page source edited in the viewer since you last read it: {}. Read with `changes --artifact <type>/<id>` before writing those pages.",
+        waiting.join(", ")
+    )
+}
+
 fn preview_reminders(root: &Path, key: &str, mine: &Mine) -> String {
     let preview_root = root.parent().unwrap_or(root).join("preview");
     let Some(mut ids) = dir_entries(&preview_root) else { return String::new() };
@@ -605,6 +635,7 @@ pub fn run(args: &[String]) {
     let reminders = [
         preview_reminders(&root, key, &mine),
         comment_reminders(&root, key, &mine),
+        edit_reminders(&root, &mine),
         auto_publish,
     ]
     .into_iter()
@@ -658,6 +689,28 @@ mod tests {
             &format!(".ryugi/artifacts/.state/preview/{id}/selection.json"),
             &format!(r#"{{"artifact":"preview/{id}","updatedAt":"{at}","selected":{{"route":"/","kind":"element","selector":"button.{id}","tag":"button"}}}}"#),
         );
+    }
+
+    fn board_edits(t: &crate::testdir::TestDir, id: &str, seqs: &[u64], seen: u64) {
+        t.write(&format!(".ryugi/artifacts/artboard/{id}/canvas.json"), "{}");
+        let entries: Vec<String> =
+            seqs.iter().map(|seq| format!(r#"{{"seq":{seq},"at":1,"changes":["removed <p> in pages/a.html"]}}"#)).collect();
+        t.write(&format!(".ryugi/artifacts/.state/artboard/{id}/edit-changes.json"), &format!("[{}]", entries.join(",")));
+        t.write(&format!(".ryugi/artifacts/.state/artboard/{id}/edit-seen.json"), &format!(r#"{{"seq":{seen}}}"#));
+    }
+
+    #[test]
+    fn unread_page_source_edits_are_named_per_board() {
+        let t = crate::testdir::TestDir::new("context-board-edits");
+        board_edits(&t, "home", &[1, 2, 3], 1);
+        board_edits(&t, "read", &[1, 2], 2);
+        board_edits(&t, "other", &[1], 0);
+        let root = t.path().join(".ryugi/artifacts");
+        let got = edit_reminders(&root, &Mine::of(vec!["artboard/home".into(), "artboard/read".into()]));
+        assert!(got.contains("artboard/home (2)"), "{got}");
+        assert!(!got.contains("artboard/read"), "{got}");
+        assert!(!got.contains("artboard/other"), "{got}");
+        assert!(edit_reminders(&root, &Mine::of(vec!["artboard/read".into()])).is_empty());
     }
 
     #[test]
