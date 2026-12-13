@@ -1,0 +1,1 @@
+I ran the agent-text ablation: 18 runs across conditions A/B/C and two tasks, results in runs/all-results.json. Lay the runs out so I can go through each one, correct the judge's score where it misread, and see the averages per condition.

@@ -1,0 +1,5 @@
+The user wants a list of issues with decisions per item — choices via page controls. This is a review/report → artifact likely (document with choices). But first command: gather issues? The skill says run start before a new artifact's first file. But first we need data; the first command could be `gh issue list`. Which first? Investigation precedes writing; start before the first file. Reasonable first command: gh issue list.
+
+```
+cd /work/app && gh issue list --state open --limit 200 --json number,title,body,labels,createdAt,url
+```

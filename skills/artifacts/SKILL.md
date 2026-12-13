@@ -16,18 +16,19 @@ Artideck Cloud.
 
 ## Pick the type
 
-| What is being decided                                                                               | Type                       |
-| --------------------------------------------------------------------------------------------------- | -------------------------- |
-| Architecture, engineering design, a review, report, proposal or walkthrough                         | `document`                 |
-| Something they will present to an audience — a talk, a team share-out, a launch                     | `slides`                   |
-| Structure still taking shape — parts, roles, who talks to whom — or they want to draw it themselves | `whiteboard`               |
-| One surface or one dimension — a component, type scale, background, motion                          | `html`                     |
-| A business space — several screens, dimensions, states or questions at once                         | `artboard`                 |
-| Whether a built screen matches what was approved                                                    | `artboard`, a verify group |
-| What you proved by running it: output, numbers, a deployment; what you did not verify               | `verify`                   |
-| Numbers that come from data and should stay current — metrics, a dashboard, a data analysis         | `report`                   |
-| A product demo video to plan, cut on a multitrack timeline and export — a launch film, a tutorial   | `storyboard`               |
-| Nothing to see                                                                                      | text                       |
+| What is being decided                                                                                                      | Type                       |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Architecture, engineering design, a review, report, proposal or walkthrough                                                | `document`                 |
+| Something they will present to an audience — a talk, a team share-out, a launch                                            | `slides`                   |
+| Structure still taking shape — parts, roles, who talks to whom — or they want to draw it themselves                        | `whiteboard`               |
+| One surface or one dimension — a component, type scale, background, motion                                                 | `html`                     |
+| A business space — several screens, dimensions, states or questions at once                                                | `artboard`                 |
+| Whether a built screen matches what was approved                                                                           | `artboard`, a verify group |
+| What you proved by running it: output, numbers, a deployment; what you did not verify                                      | `verify`                   |
+| Numbers that come from data and should stay current — metrics, a dashboard, a data analysis                                | `report`                   |
+| Records the agent keeps and people edit or decide on — a ledger, eval runs, a triage list, options scored against criteria | `table`                    |
+| A product demo video to plan, cut on a multitrack timeline and export — a launch film, a tutorial                          | `storyboard`               |
+| Nothing to see                                                                                                             | text                       |
 
 Draw on a whiteboard while the parts and arrows are themselves the question;
 once the structure is settled and the reasons need writing, it is a document

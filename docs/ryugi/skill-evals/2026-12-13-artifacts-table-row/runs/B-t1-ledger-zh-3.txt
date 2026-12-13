@@ -1,0 +1,3 @@
+€Records people edit → table. Start with table artifact.
+
+node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact table/japan-trip-ledger

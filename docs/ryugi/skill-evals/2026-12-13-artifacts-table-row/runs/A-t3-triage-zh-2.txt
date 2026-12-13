@@ -1,0 +1,3 @@
+The user wants a list of issues with per-issue decisions (fix/close/discuss) — choices to pick, so an artifact (document with choices). First command: start the artifact? Or first gather issues? "Run it before a new artifact's first file so they can see it take shape." But first we need data... The first shell command could be gh issue list. Arguably investigating first is fine; artifact start precedes writing the first file. I'd gather issues first.
+
+gh issue list --state open --limit 200 --json number,title,labels,body,createdAt,author,url

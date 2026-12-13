@@ -1,0 +1,3 @@
+Records people edit, tracked over time → table.
+
+node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact table/domain-migration
