@@ -22,9 +22,14 @@ on:
         type: choice
         options: [staged, default, none]
         default: staged
+      ref:
+        description: ryugi-cloud ref to build; defaults to the artifacts-v<version> tag
+        required: false
+        type: string
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: webstore
@@ -41,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ env.CLOUD_REPO }}
-          ref: artifacts-v${{ inputs.version }}
+          ref: ${{ inputs.ref || format('artifacts-v{0}', inputs.version) }}
           token: ${{ secrets.RYUGI_CLOUD_TOKEN }}
           persist-credentials: false
 
@@ -61,15 +66,25 @@ jobs:
           ARTIDECK_VERSION: ${{ inputs.version }}
         run: pnpm --dir packages/extension build
 
+      # Keyless: the repository's OIDC token is traded for a short-lived token of the service account
+      # the Web Store dashboard lists under Account.
+      - id: google
+        if: vars.CWS_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+
       # Until the store item exists (its first version is uploaded by hand), this only checks the package.
       - name: Upload to the Chrome Web Store
         working-directory: packages/extension
         env:
           CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
           CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
-          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
-          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
-          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
           CWS_PUBLISH: ${{ inputs.publish || vars.CWS_PUBLISH || 'staged' }}
         run: |
           if [[ -z "$CWS_ITEM_ID" ]]; then
