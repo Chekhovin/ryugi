@@ -187,6 +187,16 @@ public final class DocumentView: UIView {
     redraw("ref")
   }
 
+  public func reloadBlocks() {
+    try? editor.update {
+      func visit(_ node: Node) {
+        if node is KeptNode || node is OpaqueNode { _ = try? node.getWritable() }
+        (node as? ElementNode)?.getChildren().forEach(visit)
+      }
+      getRoot().map(visit)
+    }
+  }
+
   private func redraw(_ type: String) {
     try? editor.update {
       func visit(_ node: Node) {

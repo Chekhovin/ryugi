@@ -1,4 +1,5 @@
 import ArtideckKit
+import CryptoKit
 import Foundation
 import Lexical
 import UIKit
@@ -155,17 +156,38 @@ final class ImageBlockView: UIView {
 final class ImageLoader {
   static let shared = ImageLoader()
   private let cache = NSCache<NSURL, UIImage>()
+  private let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appending(path: "artideck/images")
 
   func load(_ url: URL, completion: @escaping (UIImage?) -> Void) {
     if let cached = cache.object(forKey: url as NSURL) {
       completion(cached)
       return
     }
+    let file = ContentAddress.stableKey(for: url).flatMap { key in
+      folder?.appending(path: SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined())
+    }
     Task {
-      let image = try? await URLSession.shared.data(from: url).0
-      let decoded = image.flatMap(UIImage.init(data:))
-      if let decoded { cache.setObject(decoded, forKey: url as NSURL) }
+      let saved = await Self.read(file)
+      var data = saved
+      if data == nil { data = try? await URLSession.shared.data(from: url).0 }
+      let decoded = data.flatMap(UIImage.init(data:))
+      if let decoded {
+        cache.setObject(decoded, forKey: url as NSURL)
+        if saved == nil, let data, let file { Self.write(data, to: file) }
+      }
       completion(decoded)
+    }
+  }
+
+  nonisolated private static func read(_ file: URL?) async -> Data? {
+    guard let file else { return nil }
+    return await Task.detached { try? Data(contentsOf: file) }.value
+  }
+
+  nonisolated private static func write(_ data: Data, to file: URL) {
+    Task.detached(priority: .utility) {
+      try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try? data.write(to: file, options: .atomic)
     }
   }
 }

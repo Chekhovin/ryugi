@@ -26,6 +26,7 @@ final class AppSession {
   }
 
   func forget() {
+    dropSavedCopies()
     try? store.clear()
     account = nil
     WebSessions.shared.clear()
@@ -33,9 +34,15 @@ final class AppSession {
 
   func signOut() async {
     try? await client.signOut()
+    dropSavedCopies()
     try? store.clear()
     account = nil
     WebSessions.shared.clear()
+  }
+
+  private func dropSavedCopies() {
+    guard let login = account?.login else { return }
+    ArtifactCache.shared?.forget(account: login)
   }
 
   private static func debugStore() -> TokenStore? {

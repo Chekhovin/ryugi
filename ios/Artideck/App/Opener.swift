@@ -8,6 +8,7 @@ final class Opener {
   private var current: Task<Void, Never>?
   private var base: [UIViewController] = []
   private weak var waiting: LoadingViewController?
+  private let cache = ArtifactCache.shared
 
   init(navigation: UINavigationController, session: AppSession = .shared) {
     self.navigation = navigation
@@ -19,8 +20,59 @@ final class Opener {
     if navigation.presentedViewController != nil { navigation.dismiss(animated: false) }
     base = origin.flatMap { origin in navigation.viewControllers.firstIndex(of: origin).map { Array(navigation.viewControllers[...$0]) } }
       ?? Array(navigation.viewControllers.prefix(1))
+    if let saved = savedScreen(link) {
+      show(saved.controller, replacing: true)
+      current = Task { await revalidate(link, showing: saved.controller, as: saved.screen) }
+      return
+    }
     showLoading(replacing: true)
     current = Task { await load(link, afterSignIn: false) }
+  }
+
+  private func savedScreen(_ link: ArtifactLink) -> (controller: UIViewController, screen: ArtifactScreen)? {
+    guard let login = session.account?.login, let saved = cache?.artifact(link.id, account: login) else { return nil }
+    let screen = OpeningRouter.screen(for: saved.artifact.type, published: saved.artifact.published)
+    guard OpeningRouter.opensFromCache(screen) else { return nil }
+    let controller = DocumentViewController(artifact: saved.artifact, link: link, webReady: false) { [weak self] url, origin in
+      self?.follow(url, from: origin)
+    }
+    return (controller, screen)
+  }
+
+  private func revalidate(_ link: ArtifactLink, showing controller: UIViewController, as screen: ArtifactScreen) async {
+    let web = Task { await WebSessions.shared.prepare(for: session) }
+    let outcome = await fetch(link)
+    await web.value
+    let document = controller as? DocumentViewController
+    document?.webSessionReady()
+    guard !Task.isCancelled, navigation.viewControllers.last === controller else { return }
+    let fresh = outcome.map { OpeningRouter.screen(for: $0.type, published: $0.published) }
+    switch OpeningRouter.revalidation(after: fresh, shown: screen) {
+    case .refresh:
+      if case .success(let artifact) = outcome { document?.refresh(with: artifact) }
+    case .keep:
+      break
+    case .reopen, .drop:
+      present(outcome, link, afterSignIn: false)
+    }
+  }
+
+  private func fetch(_ link: ArtifactLink) async -> Result<Artifact, CloudError> {
+    let client = session.client
+    let outcome = await OpeningRouter.load(
+      { () async throws(CloudError) in try await client.fetchArtifact(link) },
+      signedIn: session.account != nil,
+      stillSignedIn: { () async throws(CloudError) in try await client.checkSignIn() }
+    )
+    if let login = session.account?.login {
+      switch outcome {
+      case .success(let fetched):
+        cache?.save(fetched.body, for: link.id, account: login)
+      case .failure(let error):
+        if OpeningRouter.revalidation(after: .failure(error), shown: .document) == .drop { cache?.remove(link.id, account: login) }
+      }
+    }
+    return outcome.map(\.artifact)
   }
 
   func follow(_ url: URL, from origin: UIViewController) {
@@ -44,15 +96,14 @@ final class Opener {
 
   private func load(_ link: ArtifactLink, afterSignIn: Bool) async {
     async let web: Void = WebSessions.shared.prepare(for: session)
-    let client = session.client
-    let outcome = await OpeningRouter.load(
-      { () async throws(CloudError) in try await client.artifact(link) },
-      signedIn: session.account != nil,
-      stillSignedIn: { () async throws(CloudError) in try await client.checkSignIn() }
-    )
+    let outcome = await fetch(link)
     await web
     guard !Task.isCancelled else { return }
     if let waiting, waiting.appeared, !navigation.viewControllers.contains(waiting) { return }
+    present(outcome, link, afterSignIn: afterSignIn)
+  }
+
+  private func present(_ outcome: Result<Artifact, CloudError>, _ link: ArtifactLink, afterSignIn: Bool) {
     let step = OpeningRouter.step(after: outcome.map(\.type), signedIn: session.account != nil, afterSignIn: afterSignIn)
     switch (step, outcome) {
     case (.open, .success(let artifact)):

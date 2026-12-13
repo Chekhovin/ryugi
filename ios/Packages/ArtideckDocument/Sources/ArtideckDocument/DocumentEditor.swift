@@ -21,9 +21,13 @@ public enum DocumentEditor {
   }
 
   public static func loroCodec(contentBase: URL?) -> LoroCodec {
+    loroCodec { contentBase }
+  }
+
+  public static func loroCodec(contentBase: @escaping () -> URL?) -> LoroCodec {
     LoroCodec(
       atomic: { !DocumentSource.native.contains($0) },
-      prepare: { DocumentSource.prepareNode($0, parent: $1, contentBase: contentBase) },
+      prepare: { DocumentSource.prepareNode($0, parent: $1, contentBase: contentBase()) },
       restore: DocumentSource.restoreNode
     )
   }

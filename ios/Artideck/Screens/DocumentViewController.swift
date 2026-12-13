@@ -4,8 +4,9 @@ import UIKit
 import WebKit
 
 final class DocumentViewController: UIViewController {
-  private let artifact: Artifact
+  private var artifact: Artifact
   private let link: ArtifactLink
+  private let webReady: Bool
   private let documentView = DocumentView()
   private lazy var outlineButton = UIBarButtonItem(image: UIImage(systemName: "list.bullet"), menu: nil)
   private lazy var comments = CommentsStore(link: link, mode: .document)
@@ -17,9 +18,10 @@ final class DocumentViewController: UIViewController {
   private var foundRefs: [String: RefInfo] = [:]
   private let askBar = AskSubmitBar()
 
-  init(artifact: Artifact, link: ArtifactLink, follow: @escaping (URL, UIViewController) -> Void) {
+  init(artifact: Artifact, link: ArtifactLink, webReady: Bool = true, follow: @escaping (URL, UIViewController) -> Void) {
     self.artifact = artifact
     self.link = link
+    self.webReady = webReady
     self.follow = follow
     super.init(nibName: nil, bundle: nil)
   }
@@ -35,18 +37,14 @@ final class DocumentViewController: UIViewController {
     view.backgroundColor = Palette.background
     navigationItem.title = nil
     navigationItem.largeTitleDisplayMode = .never
-    documentView.blockPage = BlockPage(
-      url: Self.blockURL(for: link),
-      artifactID: link.id,
-      contentBase: artifact.blockContentBase,
-      dataStore: WebSessions.shared.dataStore
-    )
+    if webReady { documentView.blockPage = blockPage() }
     documentView.onOpenURL = { [weak self] url in
       guard let self else { return }
       self.follow(url, self)
     }
     documentView.setHeader(DocumentHeader(symbol: "doc.text", kind: String(localized: "kind.document"), meta: ArtifactMeta.text(for: artifact)))
-    if let state = artifact.payload?["state"] {
+    live = makeLive()
+    if live?.restore(unlessPublishedAfter: ArtifactMeta.date(artifact.updatedAt)) != true, let state = artifact.payload?["state"] {
       try? documentView.load(state, contentBase: artifact.contentBase)
     }
     outlineButton.preferredMenuElementOrder = .fixed
@@ -89,13 +87,43 @@ final class DocumentViewController: UIViewController {
     }
   }
 
+  func refresh(with fresh: Artifact) {
+    let previous = artifact
+    artifact = fresh
+    documentView.setHeader(DocumentHeader(symbol: "doc.text", kind: String(localized: "kind.document"), meta: ArtifactMeta.text(for: fresh)))
+    if documentView.blockPage != nil { documentView.blockPage = blockPage() }
+    live?.contentBase = fresh.liveContentBase
+    guard live?.showsLiveCopy != true, let state = fresh.payload?["state"],
+      state != previous.payload?["state"] || fresh.contentBase != previous.contentBase
+    else { return }
+    try? documentView.load(state, contentBase: fresh.contentBase)
+    refreshOutline()
+  }
+
+  func webSessionReady() {
+    guard documentView.blockPage == nil else { return }
+    documentView.blockPage = blockPage()
+    documentView.reloadBlocks()
+  }
+
+  private func blockPage() -> BlockPage {
+    BlockPage(url: Self.blockURL(for: link), artifactID: link.id, contentBase: artifact.blockContentBase, dataStore: WebSessions.shared.dataStore)
+  }
+
+  private func makeLive() -> DocumentLive? {
+    guard artifact.liveContentBase != nil, let account = AppSession.shared.account else { return nil }
+    return DocumentLive(
+      link: link, token: account.token, account: account.login, cache: ArtifactCache.shared,
+      contentBase: artifact.liveContentBase, documentView: documentView
+    )
+  }
+
   private func startLive() {
-    guard artifact.liveContentBase != nil, let token = AppSession.shared.account?.token else {
+    guard let live else {
       navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: ArtifactMenu.make(link: link))
       return
     }
     let capsule = LiveCapsule(link: link, published: artifact.published)
-    let live = DocumentLive(link: link, token: token, contentBase: artifact.liveContentBase, documentView: documentView)
     live.onStatus = { [weak self] status in
       capsule.show(status)
       self?.refreshOutline()
@@ -112,7 +140,6 @@ final class DocumentViewController: UIViewController {
     }
     capsule.onReconnect = { [weak live] in live?.reconnect() }
     navigationItem.rightBarButtonItem = capsule.item
-    self.live = live
     live.start()
   }
 
@@ -120,6 +147,7 @@ final class DocumentViewController: UIViewController {
     guard artifact.payload?["state"] == nil else { return }
     switch status {
     case .offline, .refused, .readOnly:
+      guard live?.showsLiveCopy != true else { return }
       var config = UIContentUnavailableConfiguration.empty()
       config.image = UIImage(systemName: "desktopcomputer")
       config.text = String(localized: "document.unpublished.title")
@@ -291,11 +319,14 @@ enum ArtifactMeta {
   static func text(for artifact: Artifact) -> String {
     var parts: [String] = []
     if let version = artifact.version { parts.append("v\(version)") }
-    let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-    if let date = (try? fractional.parse(artifact.updatedAt)) ?? (try? Date.ISO8601FormatStyle().parse(artifact.updatedAt)) {
+    if let date = date(artifact.updatedAt) {
       parts.append(RelativeDateTimeFormatter().localizedString(for: date, relativeTo: .now))
     }
     return parts.joined(separator: " · ")
+  }
+
+  static func date(_ text: String) -> Date? {
+    (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text))
   }
 }
 @MainActor

@@ -12,10 +12,20 @@ final class DocumentLive {
   var onHubComments: ((Bool) -> Void)?
   private(set) var status = Status.connecting
 
+  var contentBase: URL? {
+    didSet {
+      editing?.contentBase = contentBase
+      restored?.contentBase = contentBase
+    }
+  }
+
   private let documentView: DocumentView
-  private let contentBase: URL?
+  private let link: ArtifactLink
+  private let account: String
+  private let cache: ArtifactCache?
   private let transport: LiveDocument
   private var editing: LiveEditing?
+  private var restored: LiveEditing?
   private var binding = false
   private var stopped = false
   private var presence: RelayPresence?
@@ -25,10 +35,27 @@ final class DocumentLive {
   private var hubComments = false
   private var observers: [NSObjectProtocol] = []
 
-  init(link: ArtifactLink, token: String, contentBase: URL?, documentView: DocumentView) {
+  init(link: ArtifactLink, token: String, account: String, cache: ArtifactCache?, contentBase: URL?, documentView: DocumentView) {
     self.documentView = documentView
+    self.link = link
+    self.account = account
+    self.cache = cache
     self.contentBase = contentBase
     transport = LiveDocument(link: link, token: token)
+  }
+
+  var showsLiveCopy: Bool { editing != nil || restored != nil }
+
+  func restore(unlessPublishedAfter published: Date?) -> Bool {
+    guard editing == nil, restored == nil, let saved = cache?.liveDocument(link.id, account: account) else { return false }
+    if let published, saved.savedAt < published { return false }
+    restored = try? LiveEditing(editor: documentView.editor, snapshot: saved.snapshot, contentBase: contentBase, transport: transport)
+    return restored != nil
+  }
+
+  private func save() {
+    guard let live = editing ?? restored, let lineage = live.lineage, let snapshot = live.snapshot() else { return }
+    cache?.saveLive(lineage: lineage, snapshot: snapshot, for: link.id, account: account)
   }
 
   func start() {
@@ -40,7 +67,10 @@ final class DocumentLive {
     let center = NotificationCenter.default
     observers = [
       center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated { self?.transport.paused = true }
+        MainActor.assumeIsolated {
+          self?.transport.paused = true
+          self?.save()
+        }
       },
       center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
         MainActor.assumeIsolated {
@@ -59,6 +89,9 @@ final class DocumentLive {
     observers.forEach(NotificationCenter.default.removeObserver)
     observers = []
     documentView.setEditable(false)
+    save()
+    restored?.dispose()
+    restored = nil
     let leaving = editing
     let connection = transport.connection
     editing = nil
@@ -109,7 +142,10 @@ final class DocumentLive {
       refresh()
     }
     guard let state = try? await transport.state(), !stopped, editing == nil else { return }
-    guard let live = try? LiveEditing(editor: documentView.editor, state: state, contentBase: contentBase, transport: transport) else { return }
+    let kept = restored.flatMap { $0.lineage == state.lineage ? $0 : nil }
+    if kept == nil { restored?.dispose() }
+    restored = nil
+    guard let live = kept ?? (try? LiveEditing(editor: documentView.editor, snapshot: state.snapshot, contentBase: contentBase, transport: transport)) else { return }
     live.sync.onOffline = { [weak self] offline in
       self?.syncing = !offline
       self?.refresh()
@@ -119,6 +155,7 @@ final class DocumentLive {
     editing = live
     syncing = true
     live.sync.start()
+    save()
     if author == nil { author = await transport.author() }
     if touched { editing?.sign(author) }
   }

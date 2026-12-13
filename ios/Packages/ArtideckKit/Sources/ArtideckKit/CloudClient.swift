@@ -36,7 +36,13 @@ public final class CloudClient: Sendable {
   }
 
   public func artifact(_ link: ArtifactLink) async throws(CloudError) -> Artifact {
-    try await get("/api/a/\(link.id)", query: link.key.map { [URLQueryItem(name: "key", value: $0)] } ?? [])
+    try await fetchArtifact(link).artifact
+  }
+
+  public func fetchArtifact(_ link: ArtifactLink) async throws(CloudError) -> FetchedArtifact {
+    let body = try await exchange(request("/api/a/\(link.id)", method: "GET", query: link.key.map { [URLQueryItem(name: "key", value: $0)] } ?? []))
+    guard let artifact = try? JSONDecoder().decode(Artifact.self, from: body) else { throw .unreadable }
+    return FetchedArtifact(artifact: artifact, body: body)
   }
 
   public func checkSignIn() async throws(CloudError) {
@@ -98,6 +104,11 @@ public final class CloudClient: Sendable {
       throw .server(status: response.statusCode, code: code)
     }
   }
+}
+
+public struct FetchedArtifact: Sendable {
+  public let artifact: Artifact
+  public let body: Data
 }
 
 private struct ErrorBody: Decodable {

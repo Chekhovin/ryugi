@@ -35,11 +35,11 @@ public enum OpeningRouter {
     }
   }
 
-  public static func load(
-    _ artifact: @Sendable () async throws(CloudError) -> Artifact,
+  public static func load<Value: Sendable>(
+    _ artifact: @Sendable () async throws(CloudError) -> Value,
     signedIn: Bool,
     stillSignedIn: @Sendable () async throws(CloudError) -> Void
-  ) async -> Result<Artifact, CloudError> {
+  ) async -> Result<Value, CloudError> {
     let refusal: CloudError
     do {
       return .success(try await artifact())
