@@ -142,6 +142,46 @@ final class TextKit2Tests: XCTestCase {
     XCTAssertEqual(decoratorView.frame.size, CGSize(width: 100, height: 100))
   }
 
+  func testDecoratorsFarFromTheScreenWaitUntilItScrollsToThem() throws {
+    let (view, _) = try makeView(nodes: [.testNode: TestDecoratorNode.self])
+    var keys: [NodeKey] = []
+    try view.editor.update {
+      guard let root = getRoot() else { return }
+      try root.getChildren().forEach { try $0.remove() }
+      for index in 0...200 {
+        if index % 50 == 0 {
+          let holder = createParagraphNode()
+          let decorator = TestDecoratorNode()
+          try holder.append([decorator])
+          try root.append([holder])
+          keys.append(decorator.key)
+        }
+        let paragraph = createParagraphNode()
+        try paragraph.append([createTextNode(text: "Paragraph \(index) has enough words in it to wrap across more than one line")])
+        try root.append([paragraph])
+      }
+    }
+    view.layoutIfNeeded()
+    let first = try XCTUnwrap(decoratorViewForTest(view, keys[0]))
+    let last = try XCTUnwrap(decoratorViewForTest(view, keys[keys.count - 1]))
+    XCTAssertFalse(first.isHidden)
+    XCTAssertTrue(last.isHidden)
+    XCTAssertEqual(last.bounds.size, CGSize(width: 100, height: 100), "a view laid out before it is placed still gets its decorator's size")
+
+    let textView = view.textView
+    for _ in 0..<40 {
+      let bottom = max(0, textView.contentSize.height - textView.bounds.height + textView.adjustedContentInset.bottom)
+      if textView.contentOffset.y == bottom { break }
+      textView.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+      view.layoutIfNeeded()
+    }
+
+    XCTAssertFalse(last.isHidden)
+    XCTAssertTrue(first.isHidden)
+    XCTAssertTrue(textView.bounds.insetBy(dx: 0, dy: -textView.bounds.height).intersects(last.frame))
+    XCTAssertEqual(last.frame.size, CGSize(width: 100, height: 100))
+  }
+
   func testUserEditsAskAndNotifyExternalDelegate() throws {
     let (view, _) = try makeView()
     let textView = view.textView

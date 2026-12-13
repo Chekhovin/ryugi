@@ -555,13 +555,44 @@ extension TextView {
     guard let storage = textStorage as? TextStorage, !storage.decoratorPositionCache.isEmpty,
       let textLayoutManager, let contentStorage = textLayoutManager.textContentManager as? NSTextContentStorage
     else { return }
-    // ponytail: lays out the whole document; fine for composer-sized text, switch to the viewport for long documents.
-    textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
+    let nearby = charactersNearScreen(textLayoutManager: textLayoutManager, contentStorage: contentStorage)
+    var away: [(key: NodeKey, location: Int)] = []
     for (key, cachedLocation) in storage.decoratorPositionCache {
       // The reconciler refreshes decoratorPositionCache only when a decorator is added or redecorated, so edits before it leave the cached location stale.
       let location = editor.rangeCache[key]?.location ?? cachedLocation
-      positionDecorator(forKey: key, characterIndex: location, storage: storage, textLayoutManager: textLayoutManager, contentStorage: contentStorage)
+      if nearby.contains(location) {
+        positionDecorator(forKey: key, characterIndex: location, storage: storage, textLayoutManager: textLayoutManager, contentStorage: contentStorage)
+      } else {
+        away.append((key, location))
+      }
     }
+    let width = editor.frontend?.textLayoutWidth ?? 0
+    try? editor.read {
+      for (key, location) in away {
+        guard let view = decoratorView(forKey: key, createIfNecessary: false) else { continue }
+        // A view left where it was would show at a stale spot once text above it changes.
+        view.isHidden = true
+        // Decorator views lay themselves out from their bounds, and an empty one makes some of them compute NaN frames.
+        if view.bounds.isEmpty, location < storage.length, let node = getNodeByKey(key: key) as? DecoratorNode {
+          view.frame.size = node.sizeForDecoratorView(textViewWidth: width, attributes: storage.attributes(at: location, effectiveRange: nil))
+        }
+      }
+    }
+  }
+
+  private func charactersNearScreen(textLayoutManager: NSTextLayoutManager, contentStorage: NSTextContentStorage) -> ClosedRange<Int> {
+    let documentStart = contentStorage.documentRange.location
+    let reach = max(bounds.height, 1)
+    let top = max(0, bounds.minY - reach - textContainerInset.top)
+    let bottom = bounds.maxY + reach - textContainerInset.top
+    let start = textLayoutManager.textLayoutFragment(for: CGPoint(x: 0, y: top))?.rangeInElement.location ?? documentStart
+    let lower = contentStorage.offset(from: documentStart, to: start)
+    var upper = lower
+    textLayoutManager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
+      upper = contentStorage.offset(from: documentStart, to: fragment.rangeInElement.endLocation)
+      return fragment.layoutFragmentFrame.minY < bottom
+    }
+    return lower...upper
   }
 
   private func positionDecorator(forKey key: NodeKey, characterIndex: Int, storage: TextStorage, textLayoutManager: NSTextLayoutManager, contentStorage: NSTextContentStorage) {
