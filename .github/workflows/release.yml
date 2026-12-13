@@ -326,6 +326,15 @@ jobs:
       upload: false
     secrets: inherit
 
+  # The store copy follows the public release, so its extension never runs ahead of the CLI that pairs it.
+  webstore:
+    needs: [release, publish]
+    if: always() && needs.publish.result == 'success'
+    uses: ./.github/workflows/webstore.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+    secrets: inherit
+
   # The draft becomes the public release only once every binary is on it: a public release is
   # what `ryugi start` and `ryugi hook install` download from.
   publish:

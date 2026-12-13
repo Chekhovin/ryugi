@@ -1,0 +1,85 @@
+name: Chrome Web Store
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      publish:
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      version:
+        description: ryugi-artifacts version whose browser extension to upload
+        required: true
+        type: string
+      publish:
+        description: 'After the upload: staged (review, then publish from the dashboard), default (publish once approved), none (upload only)'
+        required: false
+        type: choice
+        options: [staged, default, none]
+        default: staged
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webstore
+  cancel-in-progress: false
+
+env:
+  CLOUD_REPO: ryugi-dev/ryugi-cloud
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CLOUD_REPO }}
+          ref: artifacts-v${{ inputs.version }}
+          token: ${{ secrets.RYUGI_CLOUD_TOKEN }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
+
+      - name: Build the extension at the release version
+        env:
+          ARTIDECK_VERSION: ${{ inputs.version }}
+        run: pnpm --dir packages/extension build
+
+      # Until the store item exists (its first version is uploaded by hand), this only checks the package.
+      - name: Upload to the Chrome Web Store
+        working-directory: packages/extension
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISH: ${{ inputs.publish || vars.CWS_PUBLISH || 'staged' }}
+        run: |
+          if [[ -z "$CWS_ITEM_ID" ]]; then
+            echo "::notice::CWS_ITEM_ID is not set; packed the extension without uploading it"
+            node scripts/webstore.mjs --dist dist --out artideck-extension.zip --dry-run
+          else
+            node scripts/webstore.mjs --dist dist --out artideck-extension.zip --publish "$CWS_PUBLISH"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artideck-extension-${{ inputs.version }}
+          path: packages/extension/artideck-extension.zip
