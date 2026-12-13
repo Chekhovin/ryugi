@@ -48,8 +48,8 @@ enum BoardHostPage {
         frame.setAttribute('sandbox', spec.sandbox);
         frame.style.width = spec.w + 'px';
         frame.style.height = spec.h + 'px';
-        interactive = spec.interactive;
-        frame.style.pointerEvents = spec.interactive || playing ? 'auto' : 'none';
+        interactive = spec.live === true;
+        frame.style.pointerEvents = interactive || playing ? 'auto' : 'none';
         frame.addEventListener('load', () => native.postMessage({ type: 'host:loaded' }));
         frame.src = spec.src;
         stage.appendChild(frame);
@@ -78,6 +78,8 @@ enum BoardHostPage {
       clear() {
         if (frame) frame.remove();
         frame = null;
+        interactive = false;
+        playing = null;
         stage.style.height = '0px';
       },
     };

@@ -130,12 +130,19 @@ final class BoardWebView: UIView, WKNavigationDelegate {
       "interactive": board.interactive,
     ]
     loaded = spec
-    perform { [weak self] in self?.call("__board.load", spec) }
+    perform { [weak self] in self?.load() }
+  }
+
+  private func load() {
+    guard var spec = loaded else { return }
+    spec["live"] = interactive
+    call("__board.load", spec)
   }
 
   func setInteractive(_ on: Bool) {
+    guard on != interactive else { return }
     interactive = on
-    perform { [weak self] in self?.call("__board.interactive", on) }
+    if hostReady { call("__board.interactive", on) }
   }
 
   func play(edges: Set<String>) {
@@ -178,6 +185,7 @@ final class BoardWebView: UIView, WKNavigationDelegate {
     onZoom = nil
     onPin = nil
     playing = nil
+    interactive = false
     showPins([])
     webView.scrollView.setZoomScale(webView.scrollView.minimumZoomScale, animated: false)
     perform { [weak self] in self?.webView.evaluateJavaScript("__board.clear()") }
@@ -206,12 +214,9 @@ final class BoardWebView: UIView, WKNavigationDelegate {
     hostReady = false
     connection = nil
     session = nil
-    let spec = loaded
-    let interactive = interactive
     queued = { [weak self] in
-      guard let self, let spec else { return }
-      call("__board.load", spec)
-      if interactive { call("__board.interactive", true) }
+      guard let self else { return }
+      load()
       if let playing { call("__board.play", playSpec(playing)) }
     }
     webView.load(URLRequest(url: BoardHostPage.url))

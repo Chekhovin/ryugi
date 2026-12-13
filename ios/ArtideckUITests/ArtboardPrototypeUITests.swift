@@ -103,6 +103,56 @@ final class ArtboardPrototypeUITests: XCTestCase {
     shot("rotated")
   }
 
+  func testAnInteractiveBoardTakesTapsOnlyWhilePlaying() throws {
+    let env = ProcessInfo.processInfo.environment
+    guard let origin = env["E2E_ORIGIN"], let token = env["E2E_TOKEN"], let id = env["E2E_PROTOTYPE"] else {
+      throw XCTSkip("needs E2E_ORIGIN, E2E_TOKEN and E2E_PROTOTYPE from ios/scripts/seed-prototype.ts published to a local Worker")
+    }
+    continueAfterFailure = false
+    app = XCUIApplication()
+    app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    app.launchEnvironment = ["ARTIDECK_ORIGIN": origin, "ARTIDECK_TOKEN": token]
+    app.launch()
+    app.open(try XCTUnwrap(URL(string: "artideck://a/\(id)")))
+
+    XCTAssertTrue(app.collectionViews["artboard.pager"].waitForExistence(timeout: 30))
+    let title = app.staticTexts["artboard.bar.title"]
+    waitFor(title, label: "赞助区布局", timeout: 30)
+    app.buttons["artboard.bar.questions"].tap()
+    let list = app.tables["artboard.questions"]
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    list.staticTexts["定价展示"].tap()
+    waitFor(title, label: "定价展示", timeout: 20)
+    waitHittable(page("pricing-a"))
+
+    let monthly = app.webViews.buttons["按月"]
+    let yearly = app.webViews.buttons["按年"]
+    XCTAssertTrue(monthly.waitForExistence(timeout: 30))
+    sleep(4)
+    tap(monthly)
+    sleep(1)
+    XCTAssertFalse(yearly.exists, "a board that is not playing ignores taps")
+
+    let play = app.buttons["artboard.play.pricing-a"]
+    XCTAssertTrue(play.waitForExistence(timeout: 5))
+    XCTAssertFalse(play.isSelected)
+    play.tap()
+    XCTAssertTrue(play.isSelected)
+    tap(monthly)
+    XCTAssertTrue(yearly.waitForExistence(timeout: 5), "a playing board takes taps")
+    shot("playing")
+
+    play.tap()
+    XCTAssertFalse(play.isSelected)
+    tap(yearly)
+    sleep(1)
+    XCTAssertTrue(yearly.exists, "a stopped board ignores taps again")
+  }
+
+  private func tap(_ element: XCUIElement) {
+    element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+  }
+
   private func page(_ board: String) -> XCUIElement {
     app.descendants(matching: .any)["artboard.page.\(board)"]
   }

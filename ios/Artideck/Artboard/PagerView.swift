@@ -5,7 +5,9 @@ final class BoardPageCell: UICollectionViewCell {
   static let identifier = "board-page"
   let header = UILabel()
   let card = UIView()
+  let play = UIButton(type: .system)
   var board: String?
+  var onPlay: (() -> Void)?
   private var boardSize = CGSize.zero
   private var bottom: CGFloat = 0
 
@@ -21,11 +23,31 @@ final class BoardPageCell: UICollectionViewCell {
     card.layer.shadowOpacity = 0.08
     card.layer.shadowRadius = 12
     card.layer.shadowOffset = CGSize(width: 0, height: 4)
+    play.isHidden = true
+    play.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .primaryActionTriggered)
     contentView.addSubview(header)
+    contentView.addSubview(play)
     contentView.addSubview(card)
   }
 
   required init?(coder: NSCoder) { nil }
+
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    showPlay(nil)
+  }
+
+  func showPlay(_ playing: Bool?) {
+    play.isHidden = playing == nil
+    if playing == nil { onPlay = nil }
+    let on = playing == true
+    play.setImage(UIImage(systemName: on ? "play.fill" : "play", withConfiguration: UIImage.SymbolConfiguration(font: .scaled(13, .semibold))), for: .normal)
+    play.accessibilityTraits = on ? [.button, .selected] : .button
+    play.tintColor = on ? Palette.accent : Palette.textSecondary
+    play.accessibilityLabel = String(localized: on ? "artboard.board.stop" : "artboard.board.play")
+    play.accessibilityIdentifier = board.map { "artboard.play.\($0)" }
+    setNeedsLayout()
+  }
 
   func content() -> UIView? { card.subviews.first }
 
@@ -51,7 +73,9 @@ final class BoardPageCell: UICollectionViewCell {
 
   private func place() {
     let inset: CGFloat = 16
-    header.frame = CGRect(x: inset, y: 8, width: bounds.width - inset * 2, height: 24)
+    let button: CGFloat = play.isHidden ? 0 : 32
+    header.frame = CGRect(x: inset, y: 8, width: bounds.width - inset * 2 - button, height: 24)
+    play.frame = CGRect(x: bounds.width - inset - 32, y: 4, width: 32, height: 32)
     let width = bounds.width - inset * 2
     let available = max(0, bounds.height - 44 - bottom)
     let scaled = boardSize.width > 0 ? boardSize.height * width / boardSize.width : available

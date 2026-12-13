@@ -76,14 +76,18 @@ html,body{margin:0;background:#fff}
 html[data-tweak-amount="false"] .amount{display:none}
 </style>`;
 
-const page = (v: string, extra = '') => `<!doctype html>
+const page = (v: string, extra = '', after = '') => `<!doctype html>
 <html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=1280">${style}${extra}</head>
 <body><div style="width:1280px;height:800px;background:#fff;font-family:system-ui">
 <div style="height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px;border-bottom:1px solid #f5f5f4"><div style="font:700 22px system-ui;color:#1c1917">Artideck<span style="color:#c2410c">.</span></div><div style="display:flex;gap:28px;font:16px system-ui;color:#57534e"><span>文档</span><span>定价</span><span>赞助</span></div></div>
 <div style="text-align:center;margin-top:72px"><div style="font:700 52px system-ui;color:#1c1917;letter-spacing:-1px">这些团队在支持 Artideck</div><div style="font:20px system-ui;color:#78716c;margin-top:14px">赞助让开源版本一直免费</div></div>
 ${layouts[v]()}
+${after}
 </div></body></html>
 `;
+
+const period =
+  '<div style="text-align:center;margin-top:48px"><button type="button" style="font:600 48px system-ui;padding:28px 96px;border-radius:999px;border:2px solid #d6d3d1;background:#fff;color:#1c1917" onclick="this.textContent = this.textContent === \'按月\' ? \'按年\' : \'按月\'">按月</button></div>';
 
 const files: Record<string, string> = {
   'pages/r2/layout-a.html': page('a'),
@@ -91,7 +95,7 @@ const files: Record<string, string> = {
   'pages/r2/layout-c.html': page('c'),
   'pages/r2/cards-b.html': page('b'),
   'pages/r2/cards-c.html': page('c'),
-  'pages/r2/pricing-a.html': page('a'),
+  'pages/r2/pricing-a.html': page('a', '', period),
   'pages/r2/pricing-c.html': page('c'),
   'pages/r1/hero-a.html': page('a'),
   'pages/r1/hero-c.html': page('c'),
@@ -116,7 +120,7 @@ const canvas = {
     'layout-c': board('pages/r2/layout-c.html', '分级', 2720, 3100),
     'cards-b': board('pages/r2/cards-b.html', '卡片墙', 0, 4300),
     'cards-c': board('pages/r2/cards-c.html', '分级', 1360, 4300),
-    'pricing-a': board('pages/r2/pricing-a.html', '一行 logo', 0, 5500),
+    'pricing-a': { ...board('pages/r2/pricing-a.html', '一行 logo', 0, 5500), interactive: true },
     'pricing-c': board('pages/r2/pricing-c.html', '分级', 1360, 5500),
   },
   groups: {

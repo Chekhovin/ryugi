@@ -23,6 +23,7 @@ final class ArtboardViewController: UIViewController {
   private var media: [String: MediaBoardView] = [:]
   var player: FlowPlayerViewController?
   var prefersPager = false
+  private var playing: Set<String> = []
 
   init?(artifact: Artifact, link: ArtifactLink, follow: @escaping (URL, UIViewController) -> Void) {
     guard let payload = artifact.payload.flatMap(ArtboardPayload.init(json:)), let base = artifact.contentBase?.absoluteString else { return nil }
@@ -162,6 +163,7 @@ final class ArtboardViewController: UIViewController {
     guard page != store.page else { return }
     dropPlayer()
     prefersPager = false
+    playing = []
     store.show(page: page)
     rebuild(focus: nil)
     navigationItem.rightBarButtonItems?.first?.menu = moreMenu()
@@ -246,6 +248,8 @@ final class ArtboardViewController: UIViewController {
     }
     cell.header.attributedText = header
     cell.board = page.board
+    cell.showPlay(spec.interactive && !spec.isMedia ? playing.contains(page.board) : nil)
+    cell.onPlay = { [weak self] in self?.togglePlaying(page.board) }
     cell.accessibilityIdentifier = "artboard.page.\(page.board)"
     let version = store.payload.versions[spec.file] ?? 0
     guard let url = BoardSource.url(contentBase: store.contentBase, board: spec, version: version, runtimeVersion: store.payload.runtimeVersion) else { return }
@@ -262,8 +266,14 @@ final class ArtboardViewController: UIViewController {
     web.onEvent = { [weak self] event in self?.received(event, from: page.board) }
     web.onZoom = { [weak self] zoomed in self?.pager.setPaging(!zoomed && self?.marking == nil) }
     web.onPin = { [weak self] thread in self?.showComments(.thread(thread)) }
+    web.setInteractive(playing.contains(page.board))
     web.showPins(pins(on: page.board))
     cell.place(web)
+  }
+
+  private func togglePlaying(_ board: String) {
+    if playing.remove(board) == nil { playing.insert(board) }
+    pager.refreshVisible()
   }
 
   func received(_ event: BoardWebEvent, from board: String) {
