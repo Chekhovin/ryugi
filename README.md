@@ -219,7 +219,7 @@ flowchart LR
   I[Idea] --> B[Brainstorm] --> A[Artifacts] --> S[Spec] --> T[Build · TDD] --> V[Verify] --> L[Land]
 ```
 
-After you sign off, the agent slices the spec into tasks, proves each one red-green, keeps a ledger
+Building from a spec, the agent slices it into tasks, proves each one red-green, keeps a ledger
 of judgment calls across compaction, gets one fresh review of the branch, and reports how to land
 it. Worktrees are covered too. [How it works →](docs/workflow.md)
 

@@ -1,20 +1,19 @@
 ---
 name: executing-specs
-description: Use when an approved spec or design document is ready to implement and your human partner chose inline execution, or when they point you at a written design and ask you to build it in this session
+description: Use when a written spec or design document is ready to implement in this session, whether you or your human partner decided to build from it
 ---
 
 # Executing Specs
 
-Implement an approved spec yourself, task by task, in this session: slice it
+Implement a written spec yourself, task by task, in this session: slice it
 once, prove every slice under adeck:route's Tests rules, keep a ledger
 that survives compaction, and get one fresh-context review of the whole
 branch at the end.
 
 ## How you run
 
-- **Don't check in between tasks.** Your human partner approved the spec and
-  chose inline execution so they would not have to answer "should I
-  continue?". When they speak mid-run, do what they ask, answer as
+- **Don't check in between tasks.** The spec settled what to build, so
+  your human partner should not have to answer "should I continue?". When they speak mid-run, do what they ask, answer as
   adeck:route says, and take the next task.
 - **Rule, don't stall.** Conflicts, ambiguities and gaps the spec is silent
   on are yours to decide. Ledger each decision, in your human partner's

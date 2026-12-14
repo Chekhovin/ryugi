@@ -83,12 +83,13 @@ the only playback.
 cheapest way to learn what they want or whether something works. Offer
 one when it would help; when they just want to spike, get out of the way.
 Spikes get minimal tests or none and skip the spec, execution and review
-process. Bring what the spike taught you back into the conversation.
+process. Bring what the spike taught you back into the conversation, and
+say so when you keep what it produced instead of rebuilding it.
 
 ## Step Up to the Document
 
-Before every playback in chat, check what you now know. Step up when any
-of these is true:
+A document is a tool, not a stage. Before every playback in chat, ask
+whether one would help. Signs that it would:
 
 - it spans several modules, services or repos that each need decisions of
   their own (one field carried from the screen to the database is one
@@ -98,10 +99,9 @@ of these is true:
 - more than five decisions are still open
 - one open answer decides whether other questions exist at all
 
-When one is true, the playback goes into a document instead of chat:
-follow `doc-rounds.md`, starting at "Coming From Chat". Open it without
-asking first. Your message is one line on why the conversation moved,
-plus the link.
+When you move the playback into a document, follow `doc-rounds.md`,
+starting at "Coming From Chat". Open it without asking first. Your message
+is one line on why the conversation moved, plus the link.
 
 ## Designing What They'll See
 
@@ -143,47 +143,34 @@ screen goes ahead as above.
 
 ## Size the Work
 
-Once you understand what they want, pick a size and say it in plain
-words. They can override it.
+Once you understand what they want, decide how much process it needs and
+say it in one plain line. They can override it. No step below is required;
+take each one only when it pays for itself.
 
-| Size                | The full description                       | Then                                                                                 |
-| ------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| A quick, clear task | the request itself                         | do it                                                                                |
-| A small change      | in chat, your calls marked                 | build it in the same turn; under adeck:route's Tests rules when behavior changes         |
-| A project           | a written design: read `written-design.md` | wait for approval, then the handoff below                                            |
+- **Build now** when what and why are settled: in the request, in chat, or
+  on the artboard (the boards they picked are the design). Send the full
+  description with your calls marked, then build in the same turn under
+  adeck:route's Tests rules.
+- **Write a design** (`written-design.md`) when the build needs something
+  the conversation doesn't give it: decisions not settled on a board or in
+  chat, work that will span sessions or builders, or a change that is hard
+  to undo (data, money, deploys).
+- **Wait for their read** only when something only they can answer is still
+  open, or a wrong guess would be costly to undo. Otherwise send the link,
+  say you are building from it, and start; they can stop you.
 
-If it grows mid-task, stop, say so, and step up a size.
-
-If this is really several independent projects, say so, agree on an
-order, and brainstorm them one at a time.
-
-<HARD-GATE>
-Nothing gets built for a project until your human partner approves the
-written design. Building includes writing product code, scaffolding,
-installing dependencies, creating projects, and invoking an
-implementation skill. Reading and exploring are fine.
-
-A small change has no approval round: send its full description with
-your calls marked, then build it in the same turn. When they push back,
-stop and change course.
-
-If they opted out of the questions, the skill is done and the gate goes
-with it. A spike they said yes to may be built; it stays labeled
-throwaway, and keeping what it produced is a new request that comes back
-through this gate.
-
-</HARD-GATE>
+If it grows mid-task, say so and change course. If this is really several
+independent projects, say so, agree on an order, and take them one at a
+time. When they push back, stop and change course. When they ask for a
+document, a review, or to wait before code, do that.
 
 ## The Handoff
 
-The approved document is what gets built from. There is no plan document
-in between.
-
-After your human partner approves a project's document, say in one line
-that you're building it from the spec, then invoke adeck:executing-specs
-with the spec path (the pointer, for a document design). When they ask to just code it, now or in their
-instructions, build it under adeck:route's Tests rules instead, then
-report.
+A written design is what gets built from; there is no plan document in
+between. To build from one, say so in one line and invoke
+adeck:executing-specs with the spec path (the pointer, for a document
+design). Work settled on boards or in chat, or work they say to just code,
+is built under adeck:route's Tests rules, then reported.
 
 ## Red Flags
 
@@ -194,5 +181,5 @@ report.
 | "I'll offer recon instead of looking"        | Reading their project needs no permission. Look, then ask what the code can't tell you.               |
 | "I'll offer options to save them effort"     | Options steer. Guess one thing, or ask them to describe it.                                           |
 | "I'll fill in sensible defaults"             | Good. Say them out loud, marked as your call. A default they never heard is one they couldn't reject. |
-| "They said 'sounds good' to the idea"        | For a project, approval covers what you showed them. A design you haven't written isn't approved.     |
-| "The spike works, I'll keep building on it"  | Keeping it is a new request. Back through the gate.                                                   |
+| "They agreed, so my defaults are agreed too" | Agreement covers what you showed them. Defaults you added since are your calls: mark them.            |
+| "I'll write it up and wait, to be safe"      | Process they don't need is cost. Build what is settled; wait only for what only they can answer.      |

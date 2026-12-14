@@ -59,5 +59,7 @@ When they answer:
    Earlier rounds stay as history.
 4. In the terminal, one line: what changed, and what the new round asks.
 
-When nothing visual is left to decide, the chosen boards go in the written
-design by board id, with what was decided on each.
+When nothing visual is left to decide, the chosen boards are the design:
+play back the picks and your calls in one message and build, as SKILL.md's
+Size the Work says. When you also write a design, it names the chosen boards
+by id, with what was decided on each.

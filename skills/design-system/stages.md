@@ -17,7 +17,7 @@ What you read here is the content of every later board: real pages, real copy, r
 
 C and D get one **What exists** board: findings as `location — problem — value`. When they named a reference project, a second board shows its structure.
 
-C draws every step below in one round, each on its own canvas page, with choice groups only where the code disagrees with itself; the round's state line is `Waiting on you: a reply. Next: the written design.` A, B and D draw one step per round.
+C draws every step below in one round, each on its own canvas page, with choice groups only where the code disagrees with itself; the round's state line is `Waiting on you: a reply. Next: landing it in code.` A, B and D draw one step per round.
 
 ## 1 · Direction
 
@@ -77,4 +77,4 @@ If it does not read like this product, go back to step 1 with what they said.
 
 ## Spec
 
-Write the design as adeck:brainstorming `written-design.md` says, with the landing section from [landing.md](landing.md). Name every chosen board by id.
+When you write one (adeck:brainstorming, Size the Work), write the design as `written-design.md` says, with the landing section from [landing.md](landing.md). Name every chosen board by id.

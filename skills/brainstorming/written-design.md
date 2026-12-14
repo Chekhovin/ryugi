@@ -1,7 +1,8 @@
 # The Written Design
 
-For a project, write a plain document a talented builder in the domain
-could build from without going back to your human partner. Cover:
+When a design is worth writing (SKILL.md, Size the Work), write a plain
+document a talented builder in the domain could build from without going
+back to your human partner. Cover:
 
 - intent and the why
 - goals, non-goals, anti-goals
@@ -14,7 +15,7 @@ could build from without going back to your human partner. Cover:
   `.artideck/artifacts/` may not be committed
 
 **Where it goes:** a design that converged in a document artifact is that
-document; do not copy it. After approval, write a pointer at
+document; do not copy it. When building starts, write a pointer at
 `docs/artideck/specs/YYYY-MM-DD-<topic>-design.md`, or in
 `docs/ryugi/specs/` when the repository already has that directory:
 
@@ -26,7 +27,7 @@ document; do not copy it. After approval, write a pointer at
 - Design: `.artideck/artifacts/document/<id>/doc.xml`
 - Read: `adeck get --artifact document/<id> --detail --project-dir <repo-root>` (through the adeck:artifacts launcher)
 - Boards: <artboard and whiteboard ids, if any>
-- Approved: YYYY-MM-DD
+- Date: YYYY-MM-DD
 ```
 
 Commit the pointer and `.artideck/artifacts/document/<id>/` together. If the
@@ -41,8 +42,10 @@ these.
 
 ## Builder Check
 
-Dispatch a fresh subagent with `builder-check-prompt.md` in this directory.
-When you tell your human partner you're writing it up, say a reviewer will
+Run it when you aren't sure the design is complete, or when another
+session or builder will build from it; skip it when you build from it
+yourself and the conversation settled everything. Dispatch a fresh subagent
+with `builder-check-prompt.md` in this directory. When you tell your human partner you're writing it up, say a reviewer will
 read it first and you may come back once with a few questions. Don't hand
 over the document until the check is back. Sort what the builder asks into
 three piles:
@@ -57,5 +60,6 @@ three piles:
 Bring the "theirs" pile in one message, most important first. Update the
 document with their answers, then hand it over with a short list of the
 calls you made so they can check those while reading. That's the only
-round of questions the check produces. Without a subagent tool, read the
+round of questions the check produces. With no "theirs" pile, go on as
+Size the Work says. Without a subagent tool, read the
 document as that builder yourself.

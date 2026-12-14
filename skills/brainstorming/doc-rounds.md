@@ -89,8 +89,11 @@ item now and say so in the reply.
 
 When nothing is left that only they can answer, rewrite the document in
 place into the written design (`written-design.md`), keeping
-Settled as its decisions. Run the builder check on it; the "theirs" pile is
-the last round. Approval happens on this document: once no other question
+Settled as its decisions. When you run the builder check, its "theirs" pile
+is the last round. Whether to wait for approval is your call (SKILL.md,
+Size the Work). When you build without waiting, the last paragraph says
+building has started from this version and a comment will stop it. When
+you wait, once no other question
 is open, its last paragraph holds an approval question in their language,
 `<ask id="approve">` with the options `approve` and `revise` and no
 `recommend`, and your message says to pick and submit it. A submitted

@@ -12,7 +12,7 @@ If you were dispatched as a subagent to execute a specific task, ignore this ski
 Before you read project files or write code for a task, load the skill for its stage with the `Skill` tool and follow it:
 
 - Building or changing behavior ("let's build X", plan mode): `adeck:brainstorming`
-- An approved spec to implement or resume: `adeck:executing-specs`
+- A written spec to implement or resume: `adeck:executing-specs`
 - Writing implementation code, also when your human partner says to skip discussion: Tests below. Before the first edit, run `git status --porcelain` and look for `.artideck/sdd/*/EXPLORING`. Load `adeck:using-git-worktrees` when status lists edits you did not make in a file you will change, an `EXPLORING` file exists, or the work needs another branch or commit; otherwise work in place and commit only your own paths. Skip this when `adeck:executing-specs` already decided
 - Work built or a bug fixed in a project, and a visible bug before you fix it: `adeck:verifying`, before calling it done. One claim a line or two of command output proves (an off-by-one, a failing command), or one small visible change (a padding, a colour), needs no skill: prove it in your reply with the command and its output, or the before and after screenshot paths. A task done for your human partner in an app or website (filling a form, posting, saving a draft) is checked in that app, without the skill
 - Something to show or write up (mockups, a design doc, findings or a plan written up as a document, a share link): `adeck:artifacts`

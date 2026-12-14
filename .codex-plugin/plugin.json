@@ -10,7 +10,7 @@
   "interface": {
     "displayName": "Artideck",
     "shortDescription": "Brainstorm on a live artboard, build the approved spec under TDD",
-    "longDescription": "Use Artideck to guide agent work through brainstorming on the Artboard, documents and HTML pages you can comment on, building an approved spec inline under test-driven development, and isolated worktrees.",
+    "longDescription": "Use Artideck to guide agent work through brainstorming on the Artboard, documents and HTML pages you can comment on, building inline under test-driven development, from a spec when the work needs one, and isolated worktrees.",
     "developerName": "Innei",
     "category": "Developer Tools",
     "capabilities": [
