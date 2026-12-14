@@ -18,17 +18,17 @@ design and you get a wall of Markdown you can't point at.
 
 Artideck gives the agent pages to put that work on, and gives you a way to answer on them:
 
-- **Artboard** — every option drawn side by side; pick one.
-- **Document** — a design doc with the agent's questions inline; comment on any sentence.
-- **Whiteboard** — boxes and arrows you both draw on.
-- **HTML** — one page with real sliders to tune a component or a motion.
-- **Slides** — a deck the agent writes and you present, with your notes on a second screen; fix
+- **[Artboard](https://artideck.dev/formats/artboard)** — every option drawn side by side; pick one.
+- **[Document](https://artideck.dev/formats/document)** — a design doc with the agent's questions inline; comment on any sentence.
+- **[Whiteboard](https://artideck.dev/formats/whiteboard)** — boxes and arrows you both draw on.
+- **[HTML](https://artideck.dev/formats/html)** — one page with real sliders to tune a component or a motion.
+- **[Slides](https://artideck.dev/formats/slides)** — a deck the agent writes and you present, with your notes on a second screen; fix
   any slide by hand.
-- **Report** — charts and tables drawn from scripts that read your real data; refresh for new
+- **[Report](https://artideck.dev/formats/report)** — charts and tables drawn from scripts that read your real data; refresh for new
   numbers.
-- **Storyboard** — a demo video planned shot by shot with its voiceover, then cut on a multitrack
+- **[Storyboard](https://artideck.dev/formats/storyboard)** — a demo video planned shot by shot with its voiceover, then cut on a multitrack
   timeline and exported.
-- **Verify** — the built screen next to what you approved, and a report of what the agent proved
+- **[Verify](https://artideck.dev/formats/verify)** — the built screen next to what you approved, and a report of what the agent proved
   by running it; pass or reject.
 
 Your picks, comments and verdicts go straight back to the agent session that made the page. Every
@@ -45,7 +45,7 @@ Having your agent install it? Paste this so it asks before choosing for you:
 Install Artideck from https://github.com/Innei/artideck. Follow "Installing with an AI agent" in its README, and ask me which install I want before you run anything.
 ```
 
-<p align="center"><sub>Works with Claude Code · Codex · Cursor · Gemini CLI · OpenCode · Copilot CLI · Pi · Antigravity · Kimi Code · Qwen Code · Devin · Droid</sub></p>
+<p align="center"><sub>Works with <a href="https://artideck.dev/for/claude-code">Claude Code</a> · <a href="https://artideck.dev/for/codex">Codex</a> · <a href="https://artideck.dev/for/cursor">Cursor</a> · <a href="https://artideck.dev/for/gemini-cli">Gemini CLI</a> · <a href="https://artideck.dev/for/opencode">OpenCode</a> · <a href="https://artideck.dev/for/copilot-cli">Copilot CLI</a> · Pi · <a href="https://artideck.dev/for/antigravity">Antigravity</a> · Kimi Code · Qwen Code · Devin · Droid</sub></p>
 
 Free and local-first: artifacts live in your project and open from a local server, no account
 needed. In Claude Code, a comment you pin reaches the agent on its own — it edits, replies under
@@ -59,7 +59,7 @@ harnesses, then asks which content to install:
   Send `Let's make a react todo list` and the agent opens an artboard before it writes code.
 
 <p align="center">
-  <a href="docs/install.md">Harnesses</a> · <a href="docs/artifacts-cli.md">CLI</a> · <a href="docs/workflow.md">Full workflow</a> · <a href="https://artideck.dev">Artideck Cloud</a>
+  <a href="docs/install.md">Harnesses</a> · <a href="docs/artifacts-cli.md">CLI</a> · <a href="docs/workflow.md">Full workflow</a> · <a href="https://artideck.dev/vs/claude-artifacts">vs Claude Artifacts</a> · <a href="https://artideck.dev">Artideck Cloud</a>
 </p>
 
 ## Artboard — choose instead of imagine
@@ -232,8 +232,9 @@ compatible cached release offline. The first run needs network access and a writ
 
 ### Claude Code settings
 
-Artideck replaces Claude's hosted Artifacts with the Artboard, documents, whiteboards, HTML
-benches and decks. Turn the hosted ones off by adding this key to the top level of `~/.claude/settings.json` —
+Artideck replaces Claude's hosted Artifacts with local Git-tracked artboards, documents, whiteboards, HTML
+benches, and decks ([Artideck vs Claude Artifacts](https://artideck.dev/vs/claude-artifacts),
+[Artideck for Claude Code](https://artideck.dev/for/claude-code)). Turn the hosted ones off by adding this key to the top level of `~/.claude/settings.json` —
 keep your other settings:
 
 ```json
