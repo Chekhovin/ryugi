@@ -43,8 +43,14 @@ const ARTIFACT_TYPES = [
 ];
 const CROP_PATH = /^marks\/[\w-]{1,100}-\d{1,2}\.jpg$/;
 const MAX_NODE_NAME = 80;
-const MAX_ID$1 = 100;
-const MAX_PATH$1 = 2e3;
+const MAX_PATH$2 = 2e3;
+const MARK_COLORS = [
+	"red",
+	"orange",
+	"green",
+	"blue",
+	"violet"
+];
 const MAX_MEASURE_LINES = 4;
 const DOM_RELATIONS = [
 	"gap",
@@ -60,15 +66,15 @@ const SIDES = [
 	"right",
 	"top"
 ];
-const isRaw = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-const isName$1 = (value, max = MAX_ID$1) => typeof value === "string" && value.length > 0 && value.length <= max;
-const isFiniteNumber$1 = (value) => typeof value === "number" && Number.isFinite(value);
+const isRaw$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isName$2 = (value, max = 100) => typeof value === "string" && value.length > 0 && value.length <= max;
+const isFiniteNumber$2 = (value) => typeof value === "number" && Number.isFinite(value);
 function readNodeName(value) {
 	if (value === void 0) return {};
-	return isName$1(value, MAX_NODE_NAME) ? { name: value } : null;
+	return isName$2(value, MAX_NODE_NAME) ? { name: value } : null;
 }
 function readNode(value) {
-	if (!isRaw(value) || !isName$1(value.board) || !isName$1(value.path, MAX_PATH$1)) return null;
+	if (!isRaw$1(value) || !isName$2(value.board) || !isName$2(value.path, MAX_PATH$2)) return null;
 	const name = readNodeName(value.name);
 	return name && {
 		board: value.board,
@@ -78,11 +84,11 @@ function readNode(value) {
 }
 function readText(value) {
 	if (value === void 0) return {};
-	return isName$1(value, 200) ? { text: value } : null;
+	return isName$2(value, 200) ? { text: value } : null;
 }
 function readBoard(value) {
 	if (value === void 0) return {};
-	return isName$1(value) ? { board: value } : null;
+	return isName$2(value) ? { board: value } : null;
 }
 const NEAR_SIDES = [
 	"inside",
@@ -92,7 +98,7 @@ const NEAR_SIDES = [
 	"right"
 ];
 function readNear(value) {
-	if (!isRaw(value)) return null;
+	if (!isRaw$1(value)) return null;
 	const near = {};
 	for (const side of NEAR_SIDES) {
 		if (value[side] === void 0) continue;
@@ -102,39 +108,94 @@ function readNear(value) {
 	}
 	return near;
 }
-function readBox(value) {
-	const { x, y, w, h } = value;
-	if (!isFiniteNumber$1(x) || !isFiniteNumber$1(y) || !isFiniteNumber$1(w) || !isFiniteNumber$1(h)) return null;
-	if (w <= 0 || h <= 0) return null;
-	const text = readText(value.text);
-	const board = readBoard(value.board);
-	if (!text || !board) return null;
-	const mark = {
-		kind: "box",
-		...text,
-		...board,
-		x,
-		y,
-		w,
-		h
-	};
+function readColor(value) {
+	if (value === void 0) return {};
+	return MARK_COLORS.includes(value) ? { color: value } : null;
+}
+function readPlacement(value) {
+	const placement = {};
 	if (value.nodes !== void 0) {
 		if (!Array.isArray(value.nodes) || value.nodes.length === 0 || value.nodes.length > 20) return null;
 		const nodes = value.nodes.map(readNode);
 		if (nodes.some((node) => !node)) return null;
-		mark.nodes = nodes;
+		placement.nodes = nodes;
 	}
+	if (value.near !== void 0) {
+		const near = readNear(value.near);
+		if (!near) return null;
+		placement.near = near;
+	}
+	return placement;
+}
+const readCrop = (value) => typeof value === "string" && CROP_PATH.test(value) ? { crop: value } : {};
+function readBox(value) {
+	const { x, y, w, h } = value;
+	if (!isFiniteNumber$2(x) || !isFiniteNumber$2(y) || !isFiniteNumber$2(w) || !isFiniteNumber$2(h)) return null;
+	if (w <= 0 || h <= 0) return null;
+	const text = readText(value.text);
+	const board = readBoard(value.board);
+	const color = readColor(value.color);
+	const placement = readPlacement(value);
+	if (!text || !board || !color || !placement) return null;
+	const mark = {
+		kind: "box",
+		...text,
+		...board,
+		...color,
+		x,
+		y,
+		w,
+		h,
+		...placement
+	};
+	if (isFiniteNumber$2(value.t) && value.t >= 0) mark.t = value.t;
+	return {
+		...mark,
+		...readCrop(value.crop)
+	};
+}
+function readPen(value) {
+	const { points } = value;
+	if (!Array.isArray(points) || points.length < 2 || points.length > 256) return null;
+	if (!points.every((point) => Array.isArray(point) && point.length === 2 && isFiniteNumber$2(point[0]) && isFiniteNumber$2(point[1]))) return null;
+	const text = readText(value.text);
+	const board = readBoard(value.board);
+	const color = readColor(value.color);
+	const placement = readPlacement(value);
+	if (!text || !board || !color || !placement) return null;
+	return {
+		kind: "pen",
+		...text,
+		...board,
+		...color,
+		points: points.map((point) => [point[0], point[1]]),
+		...placement,
+		...readCrop(value.crop)
+	};
+}
+function readTextMark(value) {
+	const { x, y } = value;
+	if (!isFiniteNumber$2(x) || !isFiniteNumber$2(y) || !isName$2(value.text, 200)) return null;
+	const board = readBoard(value.board);
+	const color = readColor(value.color);
+	if (!board || !color) return null;
+	const mark = {
+		kind: "text",
+		...board,
+		...color,
+		x,
+		y,
+		text: value.text
+	};
 	if (value.near !== void 0) {
 		const near = readNear(value.near);
 		if (!near) return null;
 		mark.near = near;
 	}
-	if (isFiniteNumber$1(value.t) && value.t >= 0) mark.t = value.t;
-	if (typeof value.crop === "string" && CROP_PATH.test(value.crop)) mark.crop = value.crop;
 	return mark;
 }
 function readEnd(value) {
-	if (!isRaw(value) || !isFiniteNumber$1(value.x) || !isFiniteNumber$1(value.y)) return null;
+	if (!isRaw$1(value) || !isFiniteNumber$2(value.x) || !isFiniteNumber$2(value.y)) return null;
 	const board = readBoard(value.board);
 	if (!board) return null;
 	const end = {
@@ -147,7 +208,7 @@ function readEnd(value) {
 		end.box = value.box;
 	}
 	if (value.node !== void 0) {
-		if (!isRaw(value.node) || !isName$1(value.node.path, MAX_PATH$1)) return null;
+		if (!isRaw$1(value.node) || !isName$2(value.node.path, MAX_PATH$2)) return null;
 		const name = readNodeName(value.node.name);
 		if (!name) return null;
 		end.node = {
@@ -159,27 +220,43 @@ function readEnd(value) {
 }
 function readArrow(value) {
 	const text = readText(value.text);
+	const color = readColor(value.color);
 	const from = readEnd(value.from);
 	const to = readEnd(value.to);
-	return text && from && to ? {
+	return text && color && from && to ? {
 		kind: "arrow",
 		...text,
+		...color,
 		from,
 		to
 	} : null;
 }
+function readLineMark(value) {
+	const arrow = readArrow(value);
+	return arrow && {
+		...arrow,
+		kind: "line"
+	};
+}
+const READERS = {
+	box: readBox,
+	arrow: readArrow,
+	line: readLineMark,
+	pen: readPen,
+	text: readTextMark
+};
 function readPoint(value) {
-	return isRaw(value) && isFiniteNumber$1(value.x) && isFiniteNumber$1(value.y) ? {
+	return isRaw$1(value) && isFiniteNumber$2(value.x) && isFiniteNumber$2(value.y) ? {
 		x: value.x,
 		y: value.y
 	} : null;
 }
 function readLine(value) {
-	if (!isRaw(value)) return null;
+	if (!isRaw$1(value)) return null;
 	const from = readPoint(value.from);
 	const to = readPoint(value.to);
 	if (!from || !to || from.x !== to.x && from.y !== to.y) return null;
-	if (!isFiniteNumber$1(value.px) || value.px < 0) return null;
+	if (!isFiniteNumber$2(value.px) || value.px < 0) return null;
 	const line = {
 		from,
 		to,
@@ -192,7 +269,7 @@ function readLine(value) {
 	} : null;
 }
 function readRef(value) {
-	if (!isRaw(value) || !isName$1(value.path, MAX_PATH$1)) return null;
+	if (!isRaw$1(value) || !isName$2(value.path, MAX_PATH$2)) return null;
 	const name = readNodeName(value.name);
 	return name && {
 		path: value.path,
@@ -201,7 +278,7 @@ function readRef(value) {
 }
 function readMeasure(value) {
 	const { source, relation } = value;
-	if (!(source === "dom" ? DOM_RELATIONS : source === "pixel" ? PIXEL_RELATIONS : null)?.includes(relation) || !isName$1(value.board)) return null;
+	if (!(source === "dom" ? DOM_RELATIONS : source === "pixel" ? PIXEL_RELATIONS : null)?.includes(relation) || !isName$2(value.board)) return null;
 	if (!Array.isArray(value.lines) || value.lines.length < 1 || value.lines.length > MAX_MEASURE_LINES) return null;
 	const lines = value.lines.map(readLine);
 	if (lines.some((line) => !line)) return null;
@@ -216,8 +293,8 @@ function readMeasure(value) {
 		...text
 	};
 	if (value.size !== void 0) {
-		const size = isRaw(value.size) ? value.size : {};
-		if (!isFiniteNumber$1(size.w) || !isFiniteNumber$1(size.h) || size.w < 0 || size.h < 0) return null;
+		const size = isRaw$1(value.size) ? value.size : {};
+		if (!isFiniteNumber$2(size.w) || !isFiniteNumber$2(size.h) || size.w < 0 || size.h < 0) return null;
 		mark.size = {
 			w: size.w,
 			h: size.h
@@ -238,21 +315,74 @@ function readMeasure(value) {
 	return mark;
 }
 function readMarks(value) {
-	if (!Array.isArray(value) || value.length === 0 || value.length > 12) return null;
+	if (!Array.isArray(value) || value.length === 0 || value.length > 24) return null;
 	const marks = [];
 	for (const item of value) {
-		if (!isRaw(item)) return null;
-		const mark = item.kind === "box" ? readBox(item) : item.kind === "arrow" ? readArrow(item) : null;
+		if (!isRaw$1(item)) return null;
+		const read = typeof item.kind === "string" ? READERS[item.kind] : void 0;
+		const mark = read ? read(item) : null;
 		if (!mark) return null;
 		marks.push(mark);
 	}
 	const pointsAtBox = (end) => end.box === void 0 || marks[end.box]?.kind === "box";
-	return marks.every((mark) => mark.kind !== "arrow" || pointsAtBox(mark.from) && pointsAtBox(mark.to)) ? marks : null;
+	const joined = (mark) => mark.kind !== "arrow" && mark.kind !== "line" || pointsAtBox(mark.from) && pointsAtBox(mark.to);
+	return marks.every(joined) ? marks : null;
 }
 function readMeasures(value) {
-	if (!Array.isArray(value) || value.length === 0 || value.length > 12) return null;
-	const measures = value.map((item) => isRaw(item) && item.kind === "measure" ? readMeasure(item) : null);
+	if (!Array.isArray(value) || value.length === 0 || value.length > 24) return null;
+	const measures = value.map((item) => isRaw$1(item) && item.kind === "measure" ? readMeasure(item) : null);
 	return measures.every((measure) => measure) ? measures : null;
+}
+// ../shared/src/board-layout.ts
+const MAX_PATH$1 = 2e3;
+const isRaw = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isName$1 = (value, max = 100) => typeof value === "string" && value.length > 0 && value.length <= max;
+const isFiniteNumber$1 = (value) => typeof value === "number" && Number.isFinite(value);
+function readRect(value) {
+	if (!isRaw(value)) return null;
+	const { x, y, w, h } = value;
+	if (!isFiniteNumber$1(x) || !isFiniteNumber$1(y) || !isFiniteNumber$1(w) || !isFiniteNumber$1(h)) return null;
+	return w > 0 && h > 0 ? {
+		x,
+		y,
+		w,
+		h
+	} : null;
+}
+function readLayout(value) {
+	if (!isRaw(value) || !isName$1(value.board)) return null;
+	if (value.kind === "move") {
+		const node = value.node;
+		if (!isRaw(node) || !isName$1(node.path, MAX_PATH$1)) return null;
+		const name = readNodeName(node.name);
+		const from = readRect(value.from);
+		const to = readRect(value.to);
+		if (!name || !from || !to) return null;
+		return {
+			kind: "move",
+			board: value.board,
+			node: {
+				path: node.path,
+				...name
+			},
+			from,
+			to
+		};
+	}
+	if (value.kind === "place") {
+		const rect = readRect(value.rect);
+		if (!isName$1(value.component) || !rect) return null;
+		const near = value.near === void 0 ? void 0 : readNear(value.near);
+		if (near === null) return null;
+		return {
+			kind: "place",
+			board: value.board,
+			component: value.component,
+			rect,
+			...near ? { near } : {}
+		};
+	}
+	return null;
 }
 // ../shared/src/ask.ts
 const ASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -743,8 +873,13 @@ function readBoardAnchor(value) {
 	}
 	if (value.measures !== void 0) {
 		const measures = readMeasures(value.measures);
-		if (!measures || (anchor.marks?.length ?? 0) + measures.length > 12) return null;
+		if (!measures || (anchor.marks?.length ?? 0) + measures.length > 24) return null;
 		anchor.measures = measures;
+	}
+	if (value.layout !== void 0) {
+		const layout = readLayout(value.layout);
+		if (!layout) return null;
+		anchor.layout = layout;
 	}
 	if (value.hashes !== void 0) {
 		const hashes = readHashes(value.hashes);
@@ -1576,6 +1711,7 @@ function resolveSelection(argv) {
 		"harness": { "type": "string" },
 		"no-cli": { "type": "boolean" },
 		"bin-dir": { "type": "string" },
+		"pair": { "type": "string" },
 		"binary": { "type": "string" },
 		"label": { "type": "string" },
 		"plugin": { "type": "string" }
@@ -1717,6 +1853,7 @@ function resolveSelection(argv) {
 		"harness": { "type": "string" },
 		"no-cli": { "type": "boolean" },
 		"bin-dir": { "type": "string" },
+		"pair": { "type": "string" },
 		"binary": { "type": "string" },
 		"label": { "type": "string" },
 		"plugin": { "type": "string" }
@@ -1865,6 +2002,7 @@ function reportFailure(argv, error, selection) {
 			"harness": { "type": "string" },
 			"no-cli": { "type": "boolean" },
 			"bin-dir": { "type": "string" },
+			"pair": { "type": "string" },
 			"binary": { "type": "string" },
 			"label": { "type": "string" },
 			"plugin": { "type": "string" }
