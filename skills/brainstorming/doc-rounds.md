@@ -47,9 +47,8 @@ Write it in their language. Top to bottom:
 ## Starting Fresh
 
 When they asked for a design, an architecture or a kickoff document, or
-their message is already a brief, skip the opening chat question. Write the
-outline first as adeck:artifacts says, then fill it. Round 1's open items
-cover what the brief leaves out.
+their message is already a brief, skip the opening chat question. Round 1's
+open items cover what the brief leaves out.
 
 Your first message is one line on how to answer, and the link. That's the
 whole message.

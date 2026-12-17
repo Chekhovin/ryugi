@@ -59,7 +59,7 @@ python3 tests/skill-bootstrap-eval/score.py /absolute/path/to/new-run
 Each session gets its own artifacts server: `RYUGI_SERVER_HOME`,
 `RYUGI_RUNTIME_DIR` and `XDG_CONFIG_HOME` point inside the session, so the
 partner's server and Cloud sign-in stay untouched, and a `cli.cjs` shim in
-the plugin copy pins `start` to the session's port with `--no-open`. The
+the plugin copy pins `start` to the session's port and drops `--open`. The
 pinned `ryugi-artifacts` release (`--artifacts-version`) is installed into
 the run directory.
 

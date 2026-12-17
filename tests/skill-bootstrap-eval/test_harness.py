@@ -246,7 +246,6 @@ class IsolationTests(unittest.TestCase):
     def test_port_shim_pins_start_to_the_session_port_without_a_browser(self):
         argv = self.shim_argv("start", "--background", "--open", "--project-dir", "/p")
         self.assertEqual(argv[:2], ["start", "--background"])
-        self.assertIn("--no-open", argv)
         self.assertNotIn("--open", argv)
         self.assertEqual(argv[argv.index("--port") + 1], "27402")
 

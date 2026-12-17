@@ -206,7 +206,7 @@ if (args[0] === 'start') {
     if (args[i] === '--port') args.splice(i, 2);
     else if (args[i].startsWith('--port=') || args[i] === '--open' || args[i] === '--no-open') args.splice(i, 1);
   }
-  args.push('--port', process.env.RYUGI_EVAL_PORT, '--no-open');
+  args.push('--port', process.env.RYUGI_EVAL_PORT);
 }
 process.argv = [process.argv[0], process.argv[1], ...args];
 require(%s);

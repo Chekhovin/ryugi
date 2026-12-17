@@ -118,7 +118,6 @@ test('starts the hub through the launcher when a document is published and the u
     '--background',
     '--format',
     'json',
-    '--no-open',
     '--project-dir',
     project,
   ]);

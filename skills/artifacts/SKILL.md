@@ -51,7 +51,7 @@ artifacts command uses this launcher:
 node app/adeck.cjs start --background --project-dir /path/to/project --artifact document/retry-policy
 ```
 
-Run it before a new artifact's first file so they can see it take shape.
+Run it before a new artifact's first file.
 Add `--mockup` when the artifact will show phone screens: the writing
 description then includes the device mockup guide.
 Read the result: project, artifact, native source path, content state, actual
@@ -99,7 +99,8 @@ missing vocabulary returns its complete writing description, and `modules
 
 Give the `Open` URL exactly as printed, including its key. `live_link_reserved`
 is a reserved live link; `local_only` is local. Neither means a completed
-publication. A separate Local URL is the fallback. Use `--no-open` headlessly.
+publication. A separate Local URL is the fallback. Start opens no browser; add
+`--open` when your human partner asks to have the page opened.
 Run start again only immediately before sharing a link. One machine server
 serves all projects; stop affects every project and keeps their files.
 

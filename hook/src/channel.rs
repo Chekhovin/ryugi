@@ -120,7 +120,7 @@ pub fn stopped_by_user(home: &Path) -> bool {
 pub fn launch_hub(project: &Path) {
     let child = std::process::Command::new("node")
         .arg(crate::context::launcher())
-        .args(["start", "--background", "--no-open", "--project-dir"])
+        .args(["start", "--background", "--project-dir"])
         .arg(project)
         .env("RYUGI_NO_UPDATE_CHECK", "1")
         .stdin(std::process::Stdio::null())

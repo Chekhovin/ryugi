@@ -60,7 +60,7 @@ pub fn run(args: &[String]) {
     }
     let child = Command::new("node")
         .arg(crate::context::launcher())
-        .args(["start", "--background", "--format", "json", "--no-open", "--project-dir"])
+        .args(["start", "--background", "--format", "json", "--project-dir"])
         .arg(&project)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

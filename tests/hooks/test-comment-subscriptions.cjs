@@ -130,7 +130,7 @@ for (const event of ['SessionStart', 'UserPromptSubmit'])
 test('starting the server headlessly does not subscribe to all project feedback', (t) => {
   const f = fixture(t);
   f.bind();
-  f.run(['start', '--background', '--no-open']);
+  f.run(['start', '--background']);
   assert.deepEqual(f.read('codex', PARENT), []);
   assert.deepEqual(f.read('codex', CURRENT), []);
 });
