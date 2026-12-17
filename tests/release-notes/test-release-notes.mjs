@@ -250,7 +250,10 @@ const fullNote = () =>
     '',
     '## iOS app',
     '',
-    '- **Answer from a menu** — Questions in a document are answered from a menu. ' + '([abc](https://github.com/Innei/ryugi/commit/' + shas.ios + '))',
+    '- **Answer from a menu** — Questions in a document are answered from a menu. ' +
+      '([abc](https://github.com/Innei/ryugi/commit/' +
+      shas.ios +
+      '))',
     '',
     '## CLI',
     '',
@@ -263,8 +266,52 @@ const fullNote = () =>
     '',
     '## Agent plugin',
     '',
-    '- **One question** — Brainstorming asks one at a time. ' + '([abc](https://github.com/Innei/ryugi/commit/' + shas.skills + '))',
-    '- **Launcher after updates** — The agent finds Artideck after an update. ' + '([abc](https://github.com/Innei/ryugi/commit/' + shas.launcher + '))',
+    '- **One question** — Brainstorming asks one at a time. ' +
+      '([abc](https://github.com/Innei/ryugi/commit/' +
+      shas.skills +
+      '))',
+    '- **Launcher after updates** — The agent finds Artideck after an update. ' +
+      '([abc](https://github.com/Innei/ryugi/commit/' +
+      shas.launcher +
+      '))',
+    '',
+    '---',
+    '',
+    '## 作品',
+    '',
+    '- **证据表格自动换行** — 验收报告里的长单元格内容现在会自动换行。[p2]',
+    '',
+    '## Artideck Cloud',
+    '',
+    '- **分享链接默认打开最新版** — 已发布的链接现在会直接展示最新版本。[p3]',
+    '- **团队空间** — 控制台现在会显示团队空间。[p5]',
+    '',
+    '## iOS 客户端',
+    '',
+    '- **菜单直接作答** — 文档里的问题现在可以直接点菜单回复。' +
+      '([abc](https://github.com/Innei/ryugi/commit/' +
+      shas.ios +
+      '))',
+    '',
+    '## CLI',
+    '',
+    '- **打开作品时显示地址** — 打开作品时会在终端打印本地访问地址。[p6]',
+    '',
+    '## 本地服务',
+    '',
+    '- **更新后自动重启** — 更新完成后本地服务会自动重新拉起。[p1]',
+    '- **休眠后自动恢复会话** — 电脑休眠唤醒后，会话会自动恢复。[p4]',
+    '',
+    '## Agent 插件',
+    '',
+    '- **逐个提问** — 头脑风暴阶段现在每次只提一个问题。' +
+      '([abc](https://github.com/Innei/ryugi/commit/' +
+      shas.skills +
+      '))',
+    '- **更新后自动找到新版** — 更新后 Agent 可以正常找到最新版的 Artideck。' +
+      '([abc](https://github.com/Innei/ryugi/commit/' +
+      shas.launcher +
+      '))',
   ].join('\n');
 let FULL_NOTE;
 before(() => {
@@ -288,6 +335,11 @@ test('an AI bullet about a private change carries its marker, which the note dro
       stdout,
       /^- \*\*Restarts after updates\*\* — After an update it comes back on its own\.$/m,
     );
+    assert.match(
+      stdout,
+      /^- \*\*更新后自动重启\*\* — 更新完成后本地服务会自动重新拉起。$/m,
+    );
+    assert.match(stdout, /\n---\n\n## 作品\n/);
     assert.doesNotMatch(stdout, /\[p\d/);
     assert.match(
       stdout,
@@ -432,7 +484,10 @@ test('the last commit keeps its diff after large ones earlier in the range', asy
 
 test('a fallback in Actions is written to the step summary', async () => {
   const summary = path.join(root, 'summary.md');
-  const server = await stub(() => '## Skills\n\n- **One question** — Asked one at a time.');
+  const server = await stub(
+    () =>
+      '## Agent plugin\n\n- **One question** — Asked one at a time.\n\n---\n\n## Agent 插件\n\n- **逐个提问** — 每次只问一个问题。',
+  );
   try {
     const { code } = await run(['--tag', 'v1.1.0', '--ai'], {
       ...aiEnv(server),
@@ -469,7 +524,10 @@ test('an AI note that links a private commit falls back to the template note', a
 });
 
 test('an AI note with an unlinked bullet and no private changes falls back', async () => {
-  const server = await stub(() => '## Skills\n\n- **One question** — Asked one at a time.');
+  const server = await stub(
+    () =>
+      '## Agent plugin\n\n- **One question** — Asked one at a time.\n\n---\n\n## Agent 插件\n\n- **逐个提问** — 每次只问一个问题。',
+  );
   try {
     const { stdout, stderr } = await run(['--tag', 'v1.1.0', '--ai'], {
       RELEASE_NOTES_API_URL: server.url,
@@ -479,5 +537,81 @@ test('an AI note with an unlinked bullet and no private changes falls back', asy
     assert.ok(stdout.includes('/commit/' + shas.skills + ')'));
   } finally {
     server.close();
+  }
+});
+
+test('an AI note without the bilingual Chinese half falls back', async () => {
+  const englishOnly = FULL_NOTE.split('\n\n---\n\n')[0];
+  const server = await stub(() => englishOnly);
+  try {
+    const { code, stderr } = await run(
+      ['--tag', 'v1.1.0', '--cloud', cloud, '--ai-strict'],
+      aiEnv(server),
+    );
+    assert.equal(code, 1);
+    assert.match(stderr, /ai failed: missing bilingual separator/);
+  } finally {
+    server.close();
+  }
+});
+
+test('an AI note with mismatched Chinese sections falls back', async () => {
+  const badSections = FULL_NOTE.replace('## 本地服务', '## 后台进程');
+  const server = await stub(() => badSections);
+  try {
+    const { code, stderr } = await run(
+      ['--tag', 'v1.1.0', '--cloud', cloud, '--ai-strict'],
+      aiEnv(server),
+    );
+    assert.equal(code, 1);
+    assert.match(stderr, /ai failed: unknown section 后台进程/);
+  } finally {
+    server.close();
+  }
+});
+
+test('an AI note that leaves out a commit in the Chinese half falls back', async () => {
+  const missingInZh = FULL_NOTE.replace(/\n- \*\*休眠后自动恢复会话[^\n]*/, '');
+  const server = await stub(() => missingInZh);
+  try {
+    const { code, stderr } = await run(
+      ['--tag', 'v1.1.0', '--cloud', cloud, '--ai-strict'],
+      aiEnv(server),
+    );
+    assert.equal(code, 1);
+    assert.match(stderr, /ai failed: zh note leaves out .*the daemon resumes a session after sleep/);
+  } finally {
+    server.close();
+  }
+});
+
+test('an AI note with no Chinese text in the second half falls back', async () => {
+  const [en] = FULL_NOTE.split('\n\n---\n\n');
+  const server = await stub(() => `${en}\n\n---\n\n${en}`);
+  try {
+    const { code, stderr } = await run(
+      ['--tag', 'v1.1.0', '--cloud', cloud, '--ai-strict'],
+      aiEnv(server),
+    );
+    assert.equal(code, 1);
+    assert.match(stderr, /ai failed: Chinese version has no Chinese text/);
+  } finally {
+    server.close();
+  }
+});
+
+test('a bilingual maintenance one-liner passes validation', async () => {
+  commit(pub, 'chore: release 1.2.1', { 'package.json': '{"version":"1.2.1"}\n' });
+  git(pub, 'tag', 'v1.2.1');
+  const server = await stub(
+    () => 'Version bump only.\n\n---\n\n仅版本号更新。',
+  );
+  try {
+    const { code, stdout } = await run(['--tag', 'v1.2.1', '--ai-strict'], aiEnv(server));
+    assert.equal(code, 0);
+    assert.match(stdout, /^Version bump only\.\n\n---\n\n仅版本号更新。\n\n\*\*Full Changelog\*\*:/);
+  } finally {
+    server.close();
+    git(pub, 'tag', '-d', 'v1.2.1');
   }
 });

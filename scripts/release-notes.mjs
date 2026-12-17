@@ -10,10 +10,12 @@
 // and artifacts-v<version> that touch what ships; they never get a link, and
 // only their subject, body, a pN id and a suggested section reach the model.
 // With --ai it asks TokenHub's Anthropic Messages API to rewrite the same
-// commits as user-facing notes, validating every link and that every feat, fix
-// and perf commit is covered; a note that fails validation goes back to the
-// model once with the reason, and if that fails too it falls back to the deterministic note (or exits 1 with --ai-strict), and in Actions
-// says so in the step summary. Markdown goes to stdout.
+// commits as bilingual (English + localized Simplified Chinese) user-facing
+// notes, validating every link, section mapping, and that every feat, fix and
+// perf commit is covered in both languages; a note that fails validation goes
+// back to the model once with the reason, and if that fails too it falls back
+// to the deterministic note (or exits 1 with --ai-strict), and in Actions says
+// so in the step summary. Markdown goes to stdout.
 //
 // AI configuration:
 //   RELEASE_NOTES_API_URL  default https://tokenhub.tencentmaas.com/v1/messages
@@ -38,6 +40,18 @@ const AREA_ORDER = [
   'Docs',
   'Other',
 ];
+const ZH_AREA_MAP = {
+  Artifacts: '作品',
+  'Artideck Cloud': 'Artideck Cloud',
+  'iOS app': 'iOS 客户端',
+  CLI: 'CLI',
+  Daemon: '本地服务',
+  'Agent plugin': 'Agent 插件',
+  'Detect agent': 'Detect agent',
+  Docs: '文档',
+  Other: '其他',
+};
+const ZH_AREA_ORDER = AREA_ORDER.map((area) => ZH_AREA_MAP[area]);
 const LABEL_ORDER = ['New', 'Fix', 'Improved'];
 const AI_URL =
   process.env.RELEASE_NOTES_API_URL || 'https://tokenhub.tencentmaas.com/v1/messages';
@@ -123,7 +137,7 @@ function publicPathArea(file) {
   if (file.startsWith('ios/')) return 'iOS app';
   if (/^(?:skills|hooks|hook|monitors|sidecars|\.[a-z-]+-plugin)\//.test(file)) return 'Agent plugin';
   if (/^(?:gemini-extension\.json|GEMINI\.md|index\.js)$/.test(file)) return 'Agent plugin';
-  if (file === 'README.md' || file.startsWith('docs/')) return 'Docs';
+  if (/^README(?:\.[^/]+)?\.md$/.test(file) || file.startsWith('docs/')) return 'Docs';
   if (/^(?:tests|scripts|\.github)\//.test(file)) return null;
   return 'Other';
 }
@@ -154,36 +168,53 @@ const SUBJECT_OVERRIDES = {
     'the storyboard type: a row in the type table for product demo videos, and comments on storyboards wake the agent',
 };
 
-const AI_SYSTEM_PROMPT = `You write the release notes for Artideck. Coding agents use Artideck to make artifacts (design documents, artboards of UI mockups, whiteboards, slides, storyboards, HTML pages, data reports and verify reports) that people read, comment on and answer, and the comments go back to the agent.
+const AI_SYSTEM_PROMPT = `You write the bilingual (English + Simplified Chinese) release notes for Artideck. Coding agents use Artideck to make artifacts (design documents, artboards of UI mockups, whiteboards, slides, storyboards, HTML pages, data reports, tables and verify reports) that people read, comment on and answer, and the comments go back to the agent.
 
 Readers are people who use Artideck, not the people who build it: developers who work with Artideck through their coding agent, teammates who open a link someone shared, and iPhone users. They read the note to learn what they can now do, what works better and what stopped going wrong in the part of Artideck they use. Write product documentation from their seat, not an engineering changelog.
 
 Artideck is several products. Put each change under the product where the reader meets it:
-- Artifacts: what an artifact shows and lets you do wherever it opens, on your computer or on Cloud: documents, artboards, whiteboards, slides, storyboards, HTML pages, reports, verify reports, and the comments, questions and versions on them.
-- Artideck Cloud: artideck.dev in the browser. Publishing an artifact to get a share link, links that stay in sync with your computer, the dashboard of your artifacts, sign-in, plans and teams.
-- iOS app: Artideck for iPhone. Reading and commenting on artifacts, answering the agent's questions, following and steering agent sessions away from the computer.
-- CLI: the adeck command your agent runs, and you can run yourself: creating, opening, checking and publishing artifacts, signing in.
-- Daemon: adeck-daemon, the background service on your computer. It serves your artifacts at the local address the browser opens, keeps live links up to date, and runs the agent sessions you start from your phone.
-- Agent plugin: what your coding agent does with Artideck. Its skills (brainstorming, specs, verifying), comments reaching the agent, and setup for each supported agent (Claude Code, Codex, Cursor and others).
-- Detect agent, Docs, Other: as their names say.
+- Artifacts (作品): what an artifact shows and lets you do wherever it opens, on your computer or on Cloud: documents, artboards, whiteboards, slides, storyboards, HTML pages, reports, tables, verify reports, and the comments, questions and versions on them.
+- Artideck Cloud (Artideck Cloud): artideck.dev in the browser. Publishing an artifact to get a share link, links that stay in sync with your computer, the dashboard of your artifacts, sign-in, plans and teams.
+- iOS app (iOS 客户端): Artideck for iPhone. Reading and commenting on artifacts, answering the agent's questions, following and steering agent sessions away from the computer.
+- CLI (CLI): the adeck command your agent runs, and you can run yourself: creating, opening, checking and publishing artifacts, signing in.
+- Daemon (本地服务): adeck-daemon, the background service on your computer. It serves your artifacts at the local address the browser opens, keeps live links up to date, and runs the agent sessions you start from your phone.
+- Agent plugin (Agent 插件): what your coding agent does with Artideck. Its skills (brainstorming, specs, verifying), comments reaching the agent, and setup for each supported agent (Claude Code, Codex, Cursor and others).
+- Detect agent (Detect agent), Docs (文档), Other (其他): as their names say.
 
 Each commit is either public (it has a sha, stat and diff) or private (marked "private": true, with an id such as "p3" and only its subject and body). Private commits come from a closed repository: describe them from their subject and body only, never invent a link or an identifier for them. A commit may carry an "area": the product its changed files belong to. Follow it unless the subject and body clearly show the reader meets the change somewhere else.
 
+Output structure (bilingual):
+- Output the English version first, then a single horizontal rule line \`---\`, then the localized Simplified Chinese version.
+- Both halves must cover the exact same changes, use the same sections in the same order, and carry the same public commit links and private [pN] markers on every bullet.
+
 How to write:
 - Open with one or two sentences on what the release means for its readers when it has a feature or more than one change they will notice. Skip it for a single fix, a version bump or a maintenance release.
-- Then the sections in this order, omitting empty ones: ## Artifacts, ## Artideck Cloud, ## iOS app, ## CLI, ## Daemon, ## Agent plugin, ## Detect agent, ## Docs, ## Other.
-- Each bullet is "**Title** — one sentence, two at most." The title names what the reader gets, in under six words. The sentence says what they can now do or what now behaves differently, in the words they see on screen: buttons, menus, pages and artifact types.
+- English section headings in this order, omitting empty ones: ## Artifacts, ## Artideck Cloud, ## iOS app, ## CLI, ## Daemon, ## Agent plugin, ## Detect agent, ## Docs, ## Other.
+- Chinese section headings in the exact matching order: ## 作品, ## Artideck Cloud, ## iOS 客户端, ## CLI, ## 本地服务, ## Agent 插件, ## Detect agent, ## 文档, ## 其他.
+- Each bullet is "**Title** — one sentence, two at most." The title names what the reader gets, in under six words (or concise Chinese, under ~12 characters). The sentence says what they can now do or what now behaves differently, in the words they see on screen: buttons, menus, pages and artifact types.
 - Tell a fix by the symptom the reader saw, not its cause: "Documents with a horizontal rule open again on iPhone."
 - Tell speed and resource work by the effect the reader feels ("Large artboards pan without stutter"), never by the technique.
 - Never name internals: modules, services, protocols, sockets, polling, retries, queues, watchers, ops, caches, rendering engines, programming languages, internal code names, file paths, flags, option names, identifiers, measurements or limits. Mention a command only when the reader types it.
-- A change the reader cannot notice (plumbing, groundwork for a later feature, test tooling, a model or state moved elsewhere) gets no bullet of its own. Fold such changes into one closing bullet of their section: "**Reliability** — " and what is steadier, in the reader's words; or, when nothing about them is noticeable, "**Under the hood** — Groundwork for upcoming changes."
-- Keep a section to six bullets or fewer. Give bullets to the changes a reader would most want to hear about; fold the remaining small fixes and visual touches into one closing bullet, "**Polish** — " followed by one sentence naming at most three of them, citing all of them.
-- Merge commits that describe one change into one bullet. Each change appears once; do not repeat it in two sections.
-- Skip README, package metadata, specs and design plans, tests, CI, refactors and routine dependency bumps. When every commit is documentation, write a single ## Docs bullet instead of a maintenance line.
-- End every bullet with what it covers: first the links of its public commits, ([abc1234](https://github.com/Innei/ryugi/commit/FULL_SHA)), separated by ", " for several; then the ids of its private commits in square brackets, [p2] or [p2, p5]. Every bullet ends with at least one link or id. The ids are removed before publishing.
-- Every feat, fix and perf commit must be cited by some bullet, including the ones folded into a closing bullet. Check each one before you answer.
-- If there are no commits, or nothing user-facing remains, output exactly one line: "Version bump only." or "Maintenance release: dependency and tooling updates."
-- No Full Changelog line; it is appended later. Output only Markdown, no code fence. English, no emojis, no marketing adjectives.
+- A change the reader cannot notice (plumbing, groundwork for a later feature, test tooling, a model or state moved elsewhere) gets no bullet of its own. Fold such changes into one closing bullet of their section: "**Reliability** — " ("**稳定性** — ") and what is steadier, in the reader's words; or, when nothing about them is noticeable, "**Under the hood** — Groundwork for upcoming changes." ("**底层优化** — 为后续功能打基础。").
+- Keep a section to six bullets or fewer. Give bullets to the changes a reader would most want to hear about; fold the remaining small fixes and visual touches into one closing bullet, "**Polish** — " ("**细节打磨** — ") followed by one sentence naming at most three of them, citing all of them.
+- Merge commits that describe one change into one bullet. Each change appears once per language; do not repeat it in two sections.
+- Skip README, package metadata, specs and design plans, tests, CI, refactors and routine dependency bumps. When every commit is documentation, write a single ## Docs / ## 文档 bullet instead of a maintenance line.
+- End every bullet in BOTH the English and Chinese halves with what it covers: first the links of its public commits, ([abc1234](https://github.com/Innei/ryugi/commit/FULL_SHA)), separated by ", " for several; then the ids of its private commits in square brackets, [p2] or [p2, p5]. Every bullet ends with at least one link or id. The ids are removed before publishing.
+- Every feat, fix and perf commit must be cited by some bullet in BOTH the English half and the Chinese half, including the ones folded into a closing bullet. Check each one before you answer.
+- If there are no commits, or nothing user-facing remains, output:
+  Version bump only.
+
+  ---
+
+  仅版本号更新。
+  (or:
+  Maintenance release: dependency and tooling updates.
+
+  ---
+
+  维护版本：依赖与工具链更新。)
+- For the Chinese version, write natural, idiomatic Simplified Chinese — NOT a word-for-word translation. Restructure sentences to read like a native Chinese developer product team wrote them: plain, direct, concise, with zero translationese (避免翻译腔，不要直译英语长定语或被动语态). Use Artideck's established Chinese format names: 画板 (artboard), 文档 (document), 白板 (whiteboard), HTML, 幻灯片 (slides), 报告 (report), 分镜 (storyboard), 表格 (table), 验证 (verify). Keep well-known English product and tool names (Artideck, Artideck Cloud, Agent, CLI, iPhone, Claude Code, Codex, Cursor, GitHub) in English with normal CJK-Latin spacing.
+- No Full Changelog line; it is appended later. Output only Markdown, no code fence, no emojis, no marketing adjectives.
 
 Shape, not content:
 Large shared artboards open as a guided tour, and the iPhone app answers the agent's questions.
@@ -195,7 +226,20 @@ Large shared artboards open as a guided tour, and the iPhone app answers the age
 ## iOS app
 
 - **Answer questions on iPhone** — A question the agent asks in a document is answered from a menu on the question itself. ([8ace8fe](https://github.com/Innei/ryugi/commit/8ace8fe69234632a2e1e3619fefe82f707261819)) [p4]
-- **Reliability** — Documents with a horizontal rule open again. [p5, p6]`;
+- **Reliability** — Documents with a horizontal rule open again. [p5, p6]
+
+---
+
+分享出去的大型画板现已支持分步导览，iPhone 端也能直接回复 Agent 的提问了。
+
+## 作品
+
+- **大型画板分步导览** — 打开别人分享的大型画板时，可以用方向键按区域逐块浏览。[p3]
+
+## iOS 客户端
+
+- **在 iPhone 上直接回复提问** — Agent 在文档里提出的问题，点问题上的菜单就能直接作答。([8ace8fe](https://github.com/Innei/ryugi/commit/8ace8fe69234632a2e1e3619fefe82f707261819)) [p4]
+- **稳定性** — 修复了带有分割线的文档无法打开的问题。[p5, p6]`;
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const gitIn = (dir, ...args) =>
@@ -459,10 +503,10 @@ async function callAi(messages) {
     model: AI_MODEL,
     system: AI_SYSTEM_PROMPT,
     messages,
-    max_tokens: 4000,
+    max_tokens: 8000,
     temperature: 0.2,
     // hy4-flash reasons at high effort by default, and that reasoning counts
-    // against the 4000-token completion budget meant for the note.
+    // against the completion budget meant for the note.
     thinking: { type: 'disabled' },
   };
   const response = await fetch(AI_URL, {
@@ -487,18 +531,14 @@ async function callAi(messages) {
   return content;
 }
 
-function normalizeAi(text, rows, privateRows) {
-  const allowed = new Map(rows.map((row) => [row.sha, row.sha]));
-  for (const row of rows) allowed.set(row.sha.slice(0, 7), row.sha);
-  const markers = new Set(privateRows.map((row) => row.id));
+function normalizeLanguagePart(raw, { lang, allowedHeadings, oneLinerPattern, allowed, markers, rows, privateRows }) {
+  let out = raw.trim();
+  if (!out) throw new Error(`${lang} version is empty`);
+  if (lang === 'zh' && !/\p{Script=Han}/u.test(out))
+    throw new Error('Chinese version has no Chinese text');
+  if (lang === 'en' && /\p{Script=Han}/u.test(out))
+    throw new Error('English version contains Chinese text');
   const cited = new Set();
-  let out = text.trim();
-  if (out.startsWith('```')) out = out.replace(/^```[a-z]*\n/, '').replace(/\n```$/, '');
-  if (!out) throw new Error('empty output');
-  if (/^# /m.test(out)) throw new Error('h1 heading in output');
-  if (out.includes('```')) throw new Error('code fence in output');
-  if (/full changelog/i.test(out)) throw new Error('model wrote its own Full Changelog');
-  if (/ryugi-cloud|ryugi-dev/i.test(out)) throw new Error('output names the private repository');
   for (const bullet of out.split('\n').filter((line) => line.startsWith('- '))) {
     if (
       !/\]\(https:\/\/github\.com\/Innei\/ryugi\/(?:commit|pull)\//.test(bullet) &&
@@ -523,25 +563,75 @@ function normalizeAi(text, rows, privateRows) {
     }
     return '';
   });
-  for (const row of privateRows) {
-    if (out.includes(row.sha.slice(0, 7)))
-      throw new Error(`output carries private commit ${row.sha.slice(0, 7)}`);
-  }
   const headings = [...out.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
   for (const heading of headings) {
-    if (!AREA_ORDER.includes(heading)) throw new Error(`unknown section ${heading}`);
+    if (!allowedHeadings.includes(heading)) throw new Error(`unknown section ${heading}`);
   }
   const bullets = out.split('\n').filter((line) => line.startsWith('- '));
-  const oneLiner = /^(?:Version bump only\.|Maintenance release:)/.test(out);
-  if (!bullets.length && !oneLiner) throw new Error('no bullets');
-  if (bullets.length && !headings.length) throw new Error('bullets without a section');
+  const oneLiner = oneLinerPattern.test(out);
+  if (!bullets.length && !oneLiner) throw new Error(`${lang} version has no bullets`);
+  if (bullets.length && !headings.length) throw new Error(`${lang} bullets without a section`);
   const missing = [...rows.map((row) => [row.sha, row]), ...privateRows.map((row) => [row.id, row])]
     .filter(
       ([key, row]) => AI_REQUIRED_TYPES.has(parseSubject(row.subject)?.type) && !cited.has(key),
     )
     .map(([key, row]) => `${row.subject} (${row.private ? key : key.slice(0, 7)})`);
-  if (missing.length) throw new Error(`note leaves out ${missing.join('; ')}`);
-  return out;
+  if (missing.length) throw new Error(`${lang} note leaves out ${missing.join('; ')}`);
+  return { out, headings, oneLiner };
+}
+
+function normalizeAi(text, rows, privateRows) {
+  const allowed = new Map(rows.map((row) => [row.sha, row.sha]));
+  for (const row of rows) allowed.set(row.sha.slice(0, 7), row.sha);
+  const markers = new Set(privateRows.map((row) => row.id));
+  let out = text.trim();
+  if (out.startsWith('```')) out = out.replace(/^```[a-z]*\n/, '').replace(/\n```$/, '');
+  if (!out) throw new Error('empty output');
+  if (/^# /m.test(out)) throw new Error('h1 heading in output');
+  if (out.includes('```')) throw new Error('code fence in output');
+  if (/full changelog/i.test(out)) throw new Error('model wrote its own Full Changelog');
+  if (/ryugi-cloud|ryugi-dev/i.test(out)) throw new Error('output names the private repository');
+  for (const row of privateRows) {
+    if (out.includes(row.sha.slice(0, 7)))
+      throw new Error(`output carries private commit ${row.sha.slice(0, 7)}`);
+  }
+  const parts = out.split(/\n[ \t]*---[ \t]*\n/);
+  if (parts.length < 2)
+    throw new Error('missing bilingual separator --- between English and Chinese versions');
+  if (parts.length > 2)
+    throw new Error('expected a single --- separator between English and Chinese versions');
+
+  const en = normalizeLanguagePart(parts[0], {
+    lang: 'en',
+    allowedHeadings: AREA_ORDER,
+    oneLinerPattern: /^(?:Version bump only\.|Maintenance release:)/,
+    allowed,
+    markers,
+    rows,
+    privateRows,
+  });
+  const zh = normalizeLanguagePart(parts[1], {
+    lang: 'zh',
+    allowedHeadings: ZH_AREA_ORDER,
+    oneLinerPattern: /^(?:仅版本号更新|仅更新版本号|维护版本[：:])/,
+    allowed,
+    markers,
+    rows,
+    privateRows,
+  });
+
+  if (en.oneLiner !== zh.oneLiner)
+    throw new Error('English and Chinese versions do not match in structure');
+  const expectedZhHeadings = en.headings.map((h) => ZH_AREA_MAP[h]);
+  if (
+    zh.headings.length !== expectedZhHeadings.length ||
+    zh.headings.some((h, i) => h !== expectedZhHeadings[i])
+  ) {
+    throw new Error(
+      `Chinese sections (${zh.headings.join(', ')}) do not match English sections (${expectedZhHeadings.join(', ')})`,
+    );
+  }
+  return `${en.out}\n\n---\n\n${zh.out}`;
 }
 
 async function main() {
