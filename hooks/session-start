@@ -40,7 +40,11 @@ fi
 
 # Read route content via bash's builtin $(< file) instead of
 # cat, for the same PATH-independence reason.
+# A plugin that adeck installs carries no skills; they live in ~/.agents/skills.
 skill_md="${PLUGIN_ROOT}/skills/route/SKILL.md"
+if [ ! -r "$skill_md" ] && [ -n "${HOME:-}" ]; then
+  skill_md="${HOME}/.agents/skills/route/SKILL.md"
+fi
 has_route=0
 if [ -r "$skill_md" ]; then
   has_route=1

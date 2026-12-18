@@ -629,6 +629,22 @@ else
   fail "a project that enables ryugi@ryugi-dev is asked to switch its settings to adeck"
 fi
 
+stripped_root="$TEST_ROOT/plugins/stripped"
+mkdir -p "$stripped_root/skills/artifacts/app"
+cp -R "$REPO_ROOT/hooks" "$stripped_root/hooks"
+cp "$REPO_ROOT/skills/artifacts/app/hook-bin.sh" "$stripped_root/skills/artifacts/app/"
+shared_home="$(make_home shared-skills)"
+mkdir -p "$shared_home/.agents/skills/route"
+printf -- '---\nname: route\n---\n\nSHARED ROUTE MARKER\n' > "$shared_home/.agents/skills/route/SKILL.md"
+assert_command_output \
+  "a plugin without skills reads the route bootstrap from ~/.agents/skills" \
+  "nested" \
+  "SHARED ROUTE MARKER" \
+  "Error reading route skill" \
+  "$shared_home" \
+  CLAUDE_PLUGIN_ROOT="$stripped_root" \
+  bash "$stripped_root/hooks/session-start"
+
 if [[ "$FAILURES" -gt 0 ]]; then
   echo "STATUS: FAILED ($FAILURES failure(s))"
   exit 1

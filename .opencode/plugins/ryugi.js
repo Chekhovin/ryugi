@@ -16,6 +16,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -112,13 +113,20 @@ Use OpenCode's native \`skill\` tool to list and load skills.`;
 // regex work on every agent step.  See #1202 for the full analysis.
 const _bootstrapCache = new Map(); // mapping -> bootstrap (null = file missing)
 
+// A plugin that adeck installs carries no skills; they live in ~/.agents/skills.
+const routeSkillPath = () => {
+  const own = path.join(ryugiSkillsDir, 'route', 'SKILL.md');
+  const shared = path.join(os.homedir(), '.agents', 'skills', 'route', 'SKILL.md');
+  return fs.existsSync(own) || !fs.existsSync(shared) ? own : shared;
+};
+
 // Helper to generate bootstrap content (cached after first call per mapping)
 const getBootstrapContent = (toolMapping) => {
   // Return cached result on subsequent calls
   if (_bootstrapCache.has(toolMapping)) return _bootstrapCache.get(toolMapping);
 
   // Try to load route skill
-  const skillPath = path.join(ryugiSkillsDir, 'route', 'SKILL.md');
+  const skillPath = routeSkillPath();
   if (!fs.existsSync(skillPath)) {
     _bootstrapCache.set(toolMapping, null);
     return null;

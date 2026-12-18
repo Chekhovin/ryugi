@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -25,7 +25,12 @@ const HOOK_WAIT_MS = 60_000;
 const extensionDir = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(extensionDir, '../..');
 const skillsDir = resolve(packageRoot, 'skills');
-const bootstrapSkillPath = resolve(skillsDir, 'route', 'SKILL.md');
+// A plugin that adeck installs carries no skills; they live in ~/.agents/skills.
+function bootstrapSkillPath(): string {
+  const own = resolve(skillsDir, 'route', 'SKILL.md');
+  const shared = join(homedir(), '.agents', 'skills', 'route', 'SKILL.md');
+  return existsSync(own) || !existsSync(shared) ? own : shared;
+}
 
 let cachedBootstrap: string | null | undefined;
 
@@ -251,7 +256,7 @@ export function getBootstrapContent(): string | null {
   if (cachedBootstrap !== undefined) return cachedBootstrap;
 
   try {
-    const skillContent = readFileSync(bootstrapSkillPath, 'utf8');
+    const skillContent = readFileSync(bootstrapSkillPath(), 'utf8');
     const body = stripFrontmatter(skillContent);
     cachedBootstrap = `${EXTREMELY_IMPORTANT_MARKER}
 ${BOOTSTRAP_MARKER}

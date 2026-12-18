@@ -315,3 +315,26 @@ test('omp reports its turns and tools to the hub through the hook binary', async
   assert.equal(pre.tool_name, 'edit');
   assert.deepEqual(pre.tool_input, { path: 'a.html' });
 });
+
+test('a plugin without skills reads the bootstrap from ~/.agents/skills', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adeck-omp-shared-'));
+  const extensions = path.join(tmp, 'plugin', '.omp', 'extensions');
+  fs.mkdirSync(extensions, { recursive: true });
+  for (const name of fs.readdirSync(path.join(repoRoot, '.omp', 'extensions')))
+    fs.copyFileSync(path.join(repoRoot, '.omp', 'extensions', name), path.join(extensions, name));
+  const home = path.join(tmp, 'home');
+  fs.mkdirSync(path.join(home, '.agents', 'skills', 'route'), { recursive: true });
+  fs.writeFileSync(
+    path.join(home, '.agents', 'skills', 'route', 'SKILL.md'),
+    '---\nname: route\n---\n\nSHARED ROUTE MARKER\n',
+  );
+  const previousHome = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    const mod = await import(pathToFileURL(path.join(extensions, 'ryugi.ts')).href);
+    assert.match(mod.getBootstrapContent() ?? '', /SHARED ROUTE MARKER/);
+  } finally {
+    process.env.HOME = previousHome;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
