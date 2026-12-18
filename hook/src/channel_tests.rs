@@ -201,6 +201,24 @@ fn an_html_page_comment_reaches_the_agent_with_its_list_and_deliver_commands() {
 }
 
 #[test]
+fn a_preview_notification_only_tells_the_agent_where_to_read() {
+    let s = setup(true, None);
+    let hub = FakeHub::start(&s.socket, Mode::Welcome);
+    let (channel, rx) = collect(options(&s, Arc::default()), false);
+    until(|| hub.received().iter().any(|m| m["t"] == "hello"));
+    let mut old_hub_event = comments(&s.project, "preview/dev");
+    old_hub_event["threads"] = json!([{"thread": "t", "messages": [{"text": "old comment body"}]}]);
+    hub.send(json!({"t": "event", "id": 4, "event": old_hub_event}));
+    let Signal::Event(event, _) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!("expected an event") };
+    assert!(event["argv"].is_null(), "the watcher must not execute a Preview read before delivery");
+    let text = crate::wake::wake_message(&event, Some(crate::wake::NOTIFICATION_LIMIT));
+    assert!(text.contains("preview comments --id dev"), "{text}");
+    assert!(!text.contains("old comment body"), "{text}");
+    assert!(!text.contains("1 unread"), "a queued hint must not claim the inbox is still unread");
+    channel.close();
+}
+
+#[test]
 fn a_socket_in_a_directory_others_can_write_is_not_dialled() {
     let s = setup(true, None);
     std::fs::set_permissions(s.socket.parent().unwrap(), std::os::unix::fs::PermissionsExt::from_mode(0o777)).unwrap();

@@ -346,6 +346,18 @@ fn read_brief(argv: &[Value], reader: Option<&Value>) -> String {
 pub const NOTIFICATION_TOTAL: usize = 3000;
 
 pub fn wake_message(event: &Value, limit: Option<usize>) -> String {
+    if let Some(id) = event["artifact"].as_str().and_then(|a| a.strip_prefix("preview/")) {
+        if event["type"] == "ryugi-comments" {
+            let fallback = format!("adeck preview comments --id {id}");
+            let command = event["command"].as_str().unwrap_or(&fallback);
+            let hint = |command: &str| format!("Ryugi comments preview/{id} may have changed. Read the current inbox with `{command}`. If nothing is unread, do not act on this notice.");
+            let text = hint(command);
+            return match limit {
+                Some(max) if ulen(&text) > max => hint(&fallback),
+                _ => text,
+            };
+        }
+    }
     let Parts { head, brief, next } = wake_parts(event);
     let lead = if next.is_empty() { format!("{head}.") } else { format!("{head}. {next}") };
     if !truthy(event.get("withdrawn")) {

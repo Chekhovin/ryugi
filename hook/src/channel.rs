@@ -242,9 +242,14 @@ fn decorate(mut event: Value, host: &str, session: &str) -> Value {
     }
     if let Some(map) = event.as_object_mut() {
         map.insert("command".into(), json!(command(&launcher, &project, &artifact, section)));
-        map.insert("argv".into(), json!(list_argv(&launcher, &project, &artifact, section)));
         map.insert("reader".into(), json!({"host": host, "session": session}));
-        if !artifact.starts_with("preview/") {
+        if artifact.starts_with("preview/") {
+            // A queued Preview notification can outlive its unread state. Only the agent reads it.
+            for key in ["argv", "deliver", "threads", "omitted"] {
+                map.remove(key);
+            }
+        } else {
+            map.insert("argv".into(), json!(list_argv(&launcher, &project, &artifact, section)));
             map.insert("deliver".into(), json!(deliver_argv(&launcher, &project, &artifact)));
         }
     }
