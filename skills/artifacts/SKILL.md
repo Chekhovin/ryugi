@@ -153,7 +153,13 @@ to decide. Keep actual URLs and inspect partial/unknown effects.
 Take a Cloud copy down only when requested: `publish --artifact <type>/<id>
 --unpublish` (also stops auto-publishing it), or `publish --delete <cloud-id>`
 with the id from `publish --list`. On a paid plan it goes to the Cloud
-library's trash for 30 days; on the free plan it is deleted for good.
+library's trash for 30 days; on the free plan it is deleted permanently.
+When a published copy only matters for a while (a check, an investigation, a
+one-off comparison), add `--delete-after <days|YYYY-MM-DD>` when you publish it:
+Cloud deletes it on that day the same way, and the owner can change or cancel
+the date from the artifact's ⋯ menu. `--delete-after never` keeps it. A first
+verify report gets 14 days and an investigation document 30 unless you say
+otherwise.
 Signing in prints a code and an address: give both to your human partner, who
 confirms the code on any device signed in to Artideck Cloud, such as their phone;
 do not wait for it. Follow full upgrade links when human action is needed.
