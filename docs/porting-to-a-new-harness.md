@@ -224,6 +224,14 @@ context file, or — see below — by the harness surfacing the installed
 install-mechanism surface injects automatically, prefer the most reliable. What
 you may **not** do is bridge a gap by editing the user's global config.
 
+**If the harness reads `~/.agents/skills`, skill discovery is already done.** The
+`adeck install` Agent Skills target keeps one copy of every skill there, so the
+port ships no skills of its own: add the harness to `SHARED_SKILL_HARNESSES` in the
+installer and the sealed plugin is installed without `skills/` (only
+`skills/artifacts/app/`, the runtime its hooks call). The bootstrap must then read
+`route/SKILL.md` from `~/.agents/skills/route/` when the plugin has none, as
+`hooks/session-start` and the Pi, OMP and OpenCode extensions do.
+
 ### Shape A — Shell-hook
 
 The harness has a hook system that runs a shell command at session start and

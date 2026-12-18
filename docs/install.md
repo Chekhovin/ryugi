@@ -38,6 +38,18 @@ remembers its root. Re-run `install --mode artifacts|full --harness <targets>` t
 change content. Existing Claude marketplace entries are recognized; other existing
 Artideck installations must first be removed with their original installer.
 
+Skills live in one place. The installer copies them to `~/.agents/skills` (the
+**Agent Skills** target, `--harness agents`), which Codex, Cursor, Gemini CLI,
+OpenCode, Pi, OMP, GitHub Copilot CLI and LobeHub read on their own; it is added
+whenever one of those is selected, and can be selected alone for any other tool
+that reads that folder. Their plugins carry only hooks and extensions. Claude Code
+gets its plugin at `~/.claude/skills/adeck` (`adeck-lite` for Artifacts mode),
+whose skills link to the shared copies when they exist, so skills keep their
+`adeck:` names. Antigravity does not read `~/.agents/skills` and keeps its own
+copy. A skill name another tool already uses in `~/.agents/skills` is skipped and
+reported, never replaced. `adeck dev link --plugin <checkout>` points the shared
+copies at a plugin checkout, so every harness runs unreleased skills.
+
 Each target keeps its native mechanism. Claude Code, Pi and OMP retain their comment
 integrations; Codex retains its hooks, which you must trust in `/hooks`. Other
 harnesses read comments on request. Installation success does not certify live
@@ -53,6 +65,10 @@ A working Full install starts brainstorming before code is written. Artifacts mo
 exposes the artifacts and interface-craft skills without the workflow bootstrap.
 
 ## Claude Code
+
+`npx artideck install --harness claude-code` writes the plugin to
+`~/.claude/skills/adeck` and disables an Artideck marketplace entry that would load
+ahead of it. To install by hand from the marketplace instead:
 
 ```bash
 /plugin marketplace add Innei/artideck
