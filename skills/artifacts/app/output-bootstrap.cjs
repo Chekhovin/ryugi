@@ -428,6 +428,12 @@ function readAskFields(value) {
 	return fields;
 }
 const sameAskFields = (a, b) => JSON.stringify(readAskFields(a)) === JSON.stringify(readAskFields(b));
+// ../shared/src/ids.ts
+const SLUG_SOURCE = "[a-z0-9][a-z0-9-]*";
+const ADDRESS_SOURCE = "(?:[0-9A-Za-z]{11}|[\\w-]{21}|[a-f0-9]{32})";
+new RegExp(`^${SLUG_SOURCE}$`);
+new RegExp(`^${ADDRESS_SOURCE}$`);
+new RegExp(`^(?:[a-z0-9]{11}|[a-z0-9]{21})$`, "i");
 // ../shared/src/comments.ts
 const withImages = (images) => images?.length ? { images: [...images] } : {};
 const DIAGRAM_ID_MAX = 200;
