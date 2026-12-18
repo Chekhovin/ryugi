@@ -821,6 +821,11 @@ function readHashes(value) {
 	return Object.fromEntries(entries);
 }
 const MAX_PICKS = 32;
+function readExclude(value) {
+	if (!Array.isArray(value) || value.length > MAX_PICKS) return void 0;
+	if (!value.every((board) => isName(board)) || new Set(value).size !== value.length) return void 0;
+	return [...value];
+}
 function readChoice(value) {
 	if (value === null || isName(value)) return value;
 	if (!Array.isArray(value) || value.length < 2 || value.length > MAX_PICKS) return void 0;
@@ -850,6 +855,15 @@ function readBoardAnchor(value) {
 		const choice = readChoice(value.choice);
 		if (!anchor.group || choice === void 0) return null;
 		anchor.choice = choice;
+	}
+	if (value.exclude !== void 0) {
+		const exclude = readExclude(value.exclude);
+		if (anchor.choice === void 0 || !exclude) return null;
+		if (exclude.length) anchor.exclude = exclude;
+	}
+	if (value.explore !== void 0) {
+		if (anchor.choice === void 0 || typeof value.explore !== "string" || value.explore.length > 2e3) return null;
+		anchor.explore = value.explore;
 	}
 	if (value.round !== void 0) {
 		if (!isName(value.round)) return null;
@@ -896,7 +910,7 @@ function readBoardAnchor(value) {
 }
 const boardOps = createAnchorCommentOps({
 	read: readBoardAnchor,
-	same: (a, b) => a.page === b.page && a.board === b.board && a.group === b.group && a.verdict === b.verdict && JSON.stringify(a.choice) === JSON.stringify(b.choice) && a.round === b.round && a.submit === b.submit && a.x === b.x && a.y === b.y,
+	same: (a, b) => a.page === b.page && a.board === b.board && a.group === b.group && a.verdict === b.verdict && JSON.stringify(a.choice) === JSON.stringify(b.choice) && JSON.stringify(a.exclude) === JSON.stringify(b.exclude) && a.explore === b.explore && a.round === b.round && a.submit === b.submit && a.x === b.x && a.y === b.y,
 	missing: "a new thread needs a board anchor (page, x, y); dropped it"
 });
 boardOps.empty;
@@ -1697,6 +1711,8 @@ function resolveSelection(argv) {
 		"x": { "type": "string" },
 		"y": { "type": "string" },
 		"clear": { "type": "boolean" },
+		"exclude": { "type": "string" },
+		"explore": { "type": "string" },
 		"ask": { "type": "string" },
 		"choice": { "type": "string" },
 		"round": { "type": "string" },
@@ -1845,6 +1861,8 @@ function resolveSelection(argv) {
 		"x": { "type": "string" },
 		"y": { "type": "string" },
 		"clear": { "type": "boolean" },
+		"exclude": { "type": "string" },
+		"explore": { "type": "string" },
 		"ask": { "type": "string" },
 		"choice": { "type": "string" },
 		"round": { "type": "string" },
@@ -2000,6 +2018,8 @@ function reportFailure(argv, error, selection) {
 			"x": { "type": "string" },
 			"y": { "type": "string" },
 			"clear": { "type": "boolean" },
+			"exclude": { "type": "string" },
+			"explore": { "type": "string" },
 			"ask": { "type": "string" },
 			"choice": { "type": "string" },
 			"round": { "type": "string" },
