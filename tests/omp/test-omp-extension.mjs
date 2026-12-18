@@ -15,6 +15,15 @@ test('package.json declares omp extension and skills', () => {
   assert.deepEqual(pkg.omp?.skills, ['./skills']);
 });
 
+test('each extension discovered from the OMP project directory exports a factory', async () => {
+  const dir = path.join(repoRoot, '.omp', 'extensions');
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !/\.[jt]s$/.test(entry.name)) continue;
+    const mod = await import(pathToFileURL(path.join(dir, entry.name)).href);
+    assert.equal(typeof mod.default, 'function', `${entry.name} must default-export an extension factory`);
+  }
+});
+
 test('nodeBin falls back to node when execPath is an embedded host binary like omp.exe', async () => {
   const extUrl = pathToFileURL(path.join(repoRoot, '.omp', 'extensions', 'ryugi.ts')).href;
   const mod = await import(extUrl);

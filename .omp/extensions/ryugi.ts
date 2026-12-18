@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { ExtensionAPI, ExtensionContext } from '@oh-my-pi/pi-coding-agent';
 
-import { type AgentSession, type HubEventName, reportAgentEvent, type ToolCall } from './agent-status.ts';
+import { type AgentSession, type HubEventName, reportAgentEvent, type ToolCall } from '../lib/agent-status.ts';
 
 // `process.execPath` is only a JavaScript runtime under node/bun. omp.exe embeds bun and reports itself,
 // so spawning it with a script path starts a whole new omp session that loads this extension again.
