@@ -481,12 +481,81 @@ function testResolveLandingPath() {
       'symlinked .artifact-id escaping artifacts root must be rejected and fall back to slug',
     );
 
+    const htmlWithId = path.join(projectDir, '.ryugi', 'artifacts', 'html', 'demo-page');
+    const htmlSlugOnly = path.join(projectDir, '.ryugi', 'artifacts', 'html', 'inline-demo');
+    const verifyWithId = path.join(projectDir, '.ryugi', 'artifacts', 'verify', 'release-check');
+    fs.mkdirSync(htmlWithId, { recursive: true });
+    fs.mkdirSync(htmlSlugOnly, { recursive: true });
+    fs.mkdirSync(verifyWithId, { recursive: true });
+    fs.writeFileSync(path.join(htmlWithId, '.artifact-id'), `${VALID_ARTIFACT_ID}\n`);
+    fs.writeFileSync(path.join(verifyWithId, '.artifact-id'), `${VALID_ARTIFACT_ID}\n`);
+
+    fs.writeFileSync(
+      subsFile,
+      JSON.stringify({
+        [`antigravity:${CONV_ID}`]: {
+          items: [{ project: projectDir, artifact: 'html/demo-page' }],
+        },
+      }),
+    );
+    assert.equal(
+      resolveLandingPath(CONV_ID, env),
+      `/html/${VALID_ARTIFACT_ID}`,
+      'html artifact with .artifact-id must resolve to /html/<id>',
+    );
+
+    fs.writeFileSync(
+      subsFile,
+      JSON.stringify({
+        [`antigravity:${CONV_ID}`]: {
+          items: [{ project: projectDir, artifact: 'html/inline-demo' }],
+        },
+      }),
+    );
+    assert.equal(
+      resolveLandingPath(CONV_ID, env),
+      '/html/inline-demo',
+      'html artifact without .artifact-id must fall back to /html/<slug>',
+    );
+
+    fs.writeFileSync(
+      subsFile,
+      JSON.stringify({
+        [`antigravity:${CONV_ID}`]: {
+          items: [{ project: projectDir, artifact: 'verify/release-check' }],
+        },
+      }),
+    );
+    assert.equal(
+      resolveLandingPath(CONV_ID, env),
+      `/verify/${VALID_ARTIFACT_ID}`,
+      'verify artifact with .artifact-id must resolve to /verify/<id>',
+    );
+
+    fs.writeFileSync(
+      subsFile,
+      JSON.stringify({
+        [`antigravity:${CONV_ID}`]: {
+          items: [{ project: projectDir, artifact: 'preview/dev-3000' }],
+        },
+      }),
+    );
+    assert.equal(
+      resolveLandingPath(CONV_ID, env),
+      '/preview/dev-3000',
+      'preview subscription must fall back to /preview/<id>',
+    );
+
     fs.writeFileSync(
       subsFile,
       JSON.stringify({
         [`antigravity:${CONV_ID}`]: {
           items: [
             { project: projectDir, artifact: 'document/../etc/passwd' },
+            { project: projectDir, artifact: 'html/../escape' },
+            { project: projectDir, artifact: 'html/-leading-dash' },
+            { project: projectDir, artifact: 'verify/UpperCase' },
+            { project: projectDir, artifact: 'preview/has_underscore' },
             { project: projectDir, artifact: 'unknown/foo' },
           ],
         },
