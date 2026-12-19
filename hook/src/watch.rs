@@ -23,15 +23,18 @@ pub fn claude(args: &[String]) {
     let Some(session) = claude_session() else { return };
     let agent = crate::subs::agent_of("claude");
     crate::sys::exit_on_interrupt();
+    let unsent = crate::others::Unsent::new(project.clone());
     let mut options = Options::new(project, "claude", &session, &agent);
     options.follow = claude_pid().map(|pid| crate::follow::file(&crate::channel::server_home(), &pid));
-    let (_channel, thread) = open(options, |channel, signal| match signal {
+    let (_channel, thread) = open(options, move |channel, signal| match signal {
         Signal::Event(event, id) => {
-            let text = crate::wake::wake_message(&event, Some(crate::wake::NOTIFICATION_LIMIT));
+            let others = unsent.take(&event);
+            let text = crate::others::monitor_text(&event, &others, unsent.project());
             let mut out = std::io::stdout().lock();
             if writeln!(out, "{text}").and_then(|_| out.flush()).is_err() {
                 std::process::exit(0);
             }
+            unsent.sent();
             channel.delivered(&id);
         }
         Signal::Replaced => std::process::exit(0),
@@ -62,18 +65,21 @@ fn stdio_watch(args: &[String], needs_artifacts: bool) {
     std::env::set_var("PI_SESSION_ID", &session);
     std::env::remove_var("CLAUDE_CODE_SESSION_ID");
     let agent = crate::subs::agent_of("pi");
-    let (channel, thread) = open(Options::new(project, "pi", &session, &agent), |_, signal| match signal {
+    let unsent = crate::others::Unsent::new(project.clone());
+    let (channel, thread) = open(Options::new(project, "pi", &session, &agent), move |_, signal| match signal {
         Signal::Event(event, id) => {
+            let others = unsent.take(&event);
             let line = serde_json::json!({
                 "id": id,
                 "type": event.get("type"),
                 "artifact": event.get("artifact"),
-                "content": crate::wake::wake_message(&event, None),
+                "content": crate::others::with_changes(crate::wake::wake_message(&event, None), &others),
             });
             let mut out = std::io::stdout().lock();
             if writeln!(out, "{line}").and_then(|_| out.flush()).is_err() {
                 std::process::exit(0);
             }
+            unsent.sent();
         }
         Signal::Replaced => std::process::exit(0),
         _ => {}

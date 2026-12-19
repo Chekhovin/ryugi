@@ -12,6 +12,7 @@ pub mod hosts;
 pub mod http;
 pub mod ids;
 pub mod input;
+pub mod others;
 pub mod hub;
 pub mod paths;
 pub mod start;

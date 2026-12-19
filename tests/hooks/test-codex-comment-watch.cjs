@@ -664,3 +664,37 @@ test('SessionEnd stops a desktop watcher, its app runtime included', async (t) =
   );
   await until(() => !f.hub.sessions.has(id), 'the hub channel stayed open');
 });
+
+test('a report of what others changed rides on the resumed message, also after a failed attempt, and only once', async (t) => {
+  const f = fixture(t);
+  const report = 'Changed by others since you last looked:\ndocument/plan · human in the viewer\n  @@ -1 +1 @@';
+  const asked = [];
+  const replies = [{ text: report }];
+  const server = require('node:http').createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      asked.push(JSON.parse(body));
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(replies.shift() ?? {}));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const state = path.join(f.project, '.ryugi/artifacts/.state');
+  fs.mkdirSync(state, { recursive: true });
+  const url = `http://127.0.0.1:${server.address().port}/?key=k`;
+  fs.writeFileSync(path.join(state, 'server-info'), JSON.stringify({ type: 'server-started', url }));
+  fs.writeFileSync(f.fail, 'offline');
+  f.start();
+  const first = await f.push('document/plan');
+  await until(() => f.read().length > 0, 'no first delivery attempt');
+  fs.unlinkSync(f.fail);
+  await until(() => f.hub.delivered().includes(first), 'the retried delivery was not acknowledged');
+  const message = (args) => args[args.indexOf('--message') + 1];
+  assert.ok(message(f.read().at(-1)).endsWith(`\n\n${report}`), message(f.read().at(-1)));
+  assert.deepEqual([asked[0].host, asked[0].session], ['codex', id]);
+  const second = await f.push('artboard/settings');
+  await until(() => f.hub.delivered().includes(second), 'the second delivery was not acknowledged');
+  assert.ok(!message(f.read().at(-1)).includes('Changed by others'), message(f.read().at(-1)));
+});

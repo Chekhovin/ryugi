@@ -262,14 +262,20 @@ fn watch(ctx: Ctx, input: &Value, remote: Option<String>) {
     let (on_ok, on_err) = (update.clone(), update.clone());
     let slot = channel_slot.clone();
     let deliver_ctx = ctx.clone();
+    let unsent = crate::others::Unsent::new(ctx.project.clone());
     let queue = Queue::start(
         Hooks {
             deliver: Box::new(move |event| {
-                let message = crate::wake::wake_message(event, None);
-                match &remote {
+                let others = unsent.take(event);
+                let message = crate::others::with_changes(crate::wake::wake_message(event, None), &others);
+                let outcome = match &remote {
                     Some(r) => queue_cli(&deliver_ctx, r, &message),
                     None => queue_desktop(&deliver_ctx, &message),
+                };
+                if outcome.is_ok() {
+                    unsent.sent();
                 }
+                outcome
             }),
             delivered: Box::new(move |id| {
                 if let Some(ch) = slot.lock().unwrap().as_ref() {

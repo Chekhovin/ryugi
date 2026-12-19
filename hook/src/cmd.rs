@@ -132,10 +132,10 @@ fn capture(r: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Str
     })
 }
 
-fn deliver(ctx: &Ctx, event: &Value) -> Result<Delivery, String> {
+fn deliver(ctx: &Ctx, event: &Value, unsent: &crate::others::Unsent) -> Result<Delivery, String> {
     use std::io::Write;
     let command = ctx.command.as_ref().ok_or("no command")?;
-    let message = crate::wake::wake_message(event, None);
+    let message = crate::others::with_changes(crate::wake::wake_message(event, None), &unsent.take(event));
     let project = match event.get("project").filter(|p| crate::input::truthy(Some(p))) {
         Some(p) => crate::text::js_str(Some(p)),
         None => ctx.project.to_string_lossy().into_owned(),
@@ -259,11 +259,15 @@ fn watch(ctx: Ctx) {
     };
     let (on_ok, on_err, ack, dctx) = (update.clone(), update.clone(), slot.clone(), ctx.clone());
     let (s1, s2, s3) = (stopping.clone(), stopping.clone(), stopping.clone());
+    let unsent = crate::others::Unsent::new(ctx.project.clone());
     let queue = Queue::start(
         Hooks {
             deliver: Box::new(move |event| -> Outcome {
-                match deliver(&dctx, event)? {
-                    Delivery::Delivered(receipt, status) => Ok((receipt, status)),
+                match deliver(&dctx, event, &unsent)? {
+                    Delivery::Delivered(receipt, status) => {
+                        unsent.sent();
+                        Ok((receipt, status))
+                    }
                     Delivery::Unsubscribe => {
                         unsubscribe();
                         Ok((String::new(), "unsubscribe".into()))

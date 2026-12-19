@@ -345,6 +345,10 @@ fn read_brief(argv: &[Value], reader: Option<&Value>) -> String {
 pub const NOTIFICATION_TOTAL: usize = 3000;
 
 pub fn wake_message(event: &Value, limit: Option<usize>) -> String {
+    wake_message_within(event, limit, NOTIFICATION_TOTAL)
+}
+
+pub fn wake_message_within(event: &Value, limit: Option<usize>, total: usize) -> String {
     if let Some(id) = event["artifact"].as_str().and_then(|a| a.strip_prefix("preview/")) {
         if event["type"] == "ryugi-comments" {
             let fallback = format!("adeck preview comments --id {id}");
@@ -364,7 +368,7 @@ pub fn wake_message(event: &Value, limit: Option<usize>) -> String {
             let (shown, delivery) = split_delivery(&read_brief(argv, event.get("reader")));
             let inline = format!("{lead}\n{shown}");
             let fits = limit.map_or(true, |limit| {
-                ulen(&inline) <= NOTIFICATION_TOTAL && inline.lines().all(|line| ulen(line) <= limit)
+                ulen(&inline) <= total && inline.lines().all(|line| ulen(line) <= limit)
             });
             if !shown.is_empty() && fits {
                 if let (Some(handle), Some(deliver)) = (delivery, event.get("deliver").and_then(Value::as_array)) {

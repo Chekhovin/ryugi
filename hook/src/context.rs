@@ -43,7 +43,7 @@ fn remember(file: &Path, value: &str) {
     let _ = std::fs::write(file, format!("{value}\n"));
 }
 
-fn sha16(text: &str) -> String {
+pub(crate) fn sha16(text: &str) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(text.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
 }

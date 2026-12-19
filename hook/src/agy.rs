@@ -109,11 +109,11 @@ fn ls_rpc(ctx: &Ctx, method: &str, payload: &Value) -> Result<String, RpcError> 
     }
 }
 
-fn deliver(ctx: &Ctx, event: &Value) -> Result<(String, String), String> {
+fn deliver(ctx: &Ctx, event: &Value, unsent: &crate::others::Unsent) -> Result<(String, String), String> {
     if ctx.ls_address.is_empty() {
         return Err("ANTIGRAVITY_LS_ADDRESS is not set".into());
     }
-    let message = crate::wake::wake_message(event, None);
+    let message = crate::others::with_changes(crate::wake::wake_message(event, None), &unsent.take(event));
     let first = ls_rpc(
         ctx,
         "SendAgentMessage",
@@ -149,9 +149,16 @@ fn watch(ctx: Ctx) {
     let slot: Arc<Mutex<Option<crate::channel::Channel>>> = Arc::default();
     let ctx = Arc::new(ctx);
     let (on_ok, on_err, ack, dctx) = (update.clone(), update.clone(), slot.clone(), ctx.clone());
+    let unsent = crate::others::Unsent::new(ctx.project.clone());
     let queue = Queue::start(
         Hooks {
-            deliver: Box::new(move |event| -> Outcome { deliver(&dctx, event) }),
+            deliver: Box::new(move |event| -> Outcome {
+                let outcome = deliver(&dctx, event, &unsent);
+                if outcome.is_ok() {
+                    unsent.sent();
+                }
+                outcome
+            }),
             delivered: Box::new(move |id| {
                 if let Some(ch) = ack.lock().unwrap().as_ref() {
                     ch.delivered(id);

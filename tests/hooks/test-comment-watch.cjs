@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
@@ -216,4 +217,46 @@ test('after /clear or /resume the watch reconnects as the session its Claude pro
   });
   prompt.stdin.end(JSON.stringify({ session_id: next, hook_event_name: 'UserPromptSubmit', cwd: dir, prompt: 'hi' }));
   await until(() => hub.received.some((m) => m.t === 'hello' && m.session === next));
+});
+
+function changesHub(t, dir, replies) {
+  const asked = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      asked.push({ url: req.url, body: JSON.parse(body) });
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(replies.shift() ?? {}));
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const state = path.join(dir, '.ryugi', 'artifacts', '.state');
+      fs.mkdirSync(state, { recursive: true });
+      const url = `http://127.0.0.1:${server.address().port}/?key=k`;
+      fs.writeFileSync(path.join(state, 'server-info'), JSON.stringify({ type: 'server-started', url }));
+      t.after(() => new Promise((done) => server.close(done)));
+      resolve(asked);
+    });
+  });
+}
+
+test('a woken session is told once what others changed, in the same notification', async (t) => {
+  const hub = fakeHub(t);
+  const dir = project(t);
+  const session = '11111111-1111-4111-8111-111111111111';
+  const report = 'Changed by others since you last looked:\nartboard/home · human in the viewer\n  removed <p> in pages/a.html';
+  const asked = await changesHub(t, dir, [{ text: report }, {}]);
+  const watching = run(t, dir, { CLAUDE_CODE_SESSION_ID: session, RYUGI_HUB_SOCKET: hub.socketPath });
+  await until(() => hub.received.some((m) => m.t === 'hello'));
+  const answers = (submit) => ({ type: 'ryugi-answers', project: dir, artifact: 'document/a', submit, questions: 1 });
+  hub.send({ t: 'event', id: 1, event: answers('s1') });
+  await until(() => watching.output.includes('removed <p>'));
+  assert.match(watching.output, /^Ryugi answers document\/a submitted \(s1, 1 question\)\.[^\n]*\n\nChanged by others since you last looked:\nartboard\/home · human in the viewer\n {2}removed <p> in pages\/a\.html\n$/);
+  assert.equal(asked[0].url, '/api/agent/v1/session-changes?key=k');
+  assert.deepEqual([asked[0].body.host, asked[0].body.session], ['claude', session]);
+  hub.send({ t: 'event', id: 2, event: answers('s2') });
+  await until(() => watching.output.includes('(s2,'));
+  assert.equal(watching.output.match(/Changed by others/g).length, 1, watching.output);
 });
