@@ -13,6 +13,213 @@ const ARTIFACT_ID = /^[\w-]{8,64}$/;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 const PLUGIN_ORIGIN = /^plugin:\/\/[a-z0-9._-]+$/;
 const FRAME_ANCESTORS = 'frame-ancestors plugin: http://127.0.0.1:* http://localhost:*';
+const MAX_HTML_REWRITE_BYTES = 2 * 1024 * 1024;
+
+const THEME_BRIDGE_JS = `/* Artideck Antigravity sidecar theme bridge
+ * Runs synchronously at the top of <head> before Artideck's own inline theme
+ * script and React app boot so window.matchMedia('(prefers-color-scheme: ...)')
+ * follows the Antigravity IDE host theme when embedded in the Aux Pane sidecar,
+ * while respecting an explicit manual localStorage['artideck.theme'] override.
+ */
+(function () {
+  if (window.__artideckThemeBridgeInstalled) return;
+  window.__artideckThemeBridgeInstalled = true;
+
+  var STORAGE_KEY = 'ryugi:sidecar-theme';
+  var nativeMatchMedia = typeof window.matchMedia === 'function'
+    ? window.matchMedia.bind(window)
+    : null;
+
+  function readStoredMode() {
+    try {
+      var v = window.sessionStorage.getItem(STORAGE_KEY);
+      if (v === 'dark' || v === 'light') return v;
+    } catch (_) {}
+    return null;
+  }
+
+  function writeStoredMode(mode) {
+    try {
+      if (mode === 'dark' || mode === 'light') {
+        window.sessionStorage.setItem(STORAGE_KEY, mode);
+      } else {
+        window.sessionStorage.removeItem(STORAGE_KEY);
+      }
+    } catch (_) {}
+  }
+
+  function hasManualViewerTheme() {
+    try {
+      var v = window.localStorage.getItem('artideck.theme');
+      return v === 'dark' || v === 'light';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function nativeIsDark() {
+    if (!nativeMatchMedia) return false;
+    try {
+      return Boolean(nativeMatchMedia('(prefers-color-scheme: dark)').matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  var overrideMode = readStoredMode();
+  var proxies = [];
+
+  function effectiveIsDark() {
+    if (overrideMode === 'dark') return true;
+    if (overrideMode === 'light') return false;
+    return nativeIsDark();
+  }
+
+  function applyDomTheme(mode) {
+    var root = document.documentElement;
+    if (!root || hasManualViewerTheme()) return;
+    if (mode === 'dark' || mode === 'light') {
+      if (root.dataset) root.dataset.theme = mode;
+      if (root.style) root.style.colorScheme = mode;
+    }
+  }
+
+  function notifyProxies() {
+    for (var i = 0; i < proxies.length; i += 1) {
+      proxies[i]._notifyIfChanged();
+    }
+  }
+
+  function setOverrideMode(mode) {
+    if (mode !== 'dark' && mode !== 'light') return;
+    var changed = overrideMode !== mode;
+    overrideMode = mode;
+    writeStoredMode(mode);
+    applyDomTheme(mode);
+    if (changed) notifyProxies();
+  }
+
+  function parseColorSchemeQuery(query) {
+    if (typeof query !== 'string') return null;
+    var m = query.match(/prefers-color-scheme\\s*:\\s*(dark|light)/i);
+    return m ? m[1].toLowerCase() : null;
+  }
+
+  if (nativeMatchMedia) {
+    window.matchMedia = function (query) {
+      var scheme = parseColorSchemeQuery(query);
+      if (!scheme) {
+        return nativeMatchMedia(query);
+      }
+      var nativeMql = nativeMatchMedia(query);
+      var listeners = new Set();
+      var onchangeHandler = null;
+      var computeMatches = function () {
+        var dark = effectiveIsDark();
+        return scheme === 'dark' ? dark : !dark;
+      };
+      var lastMatches = computeMatches();
+
+      var fire = function (nextMatches) {
+        var evt = { type: 'change', matches: nextMatches, media: query };
+        if (typeof onchangeHandler === 'function') {
+          try { onchangeHandler.call(proxy, evt); } catch (_) {}
+        }
+        listeners.forEach(function (fn) {
+          try {
+            if (typeof fn === 'function') fn.call(proxy, evt);
+            else if (fn && typeof fn.handleEvent === 'function') fn.handleEvent(evt);
+          } catch (_) {}
+        });
+      };
+
+      var proxy = {
+        media: query,
+        get matches() {
+          return computeMatches();
+        },
+        get onchange() {
+          return onchangeHandler;
+        },
+        set onchange(fn) {
+          onchangeHandler = typeof fn === 'function' ? fn : null;
+        },
+        addEventListener: function (type, fn) {
+          if (type === 'change' && fn) listeners.add(fn);
+        },
+        removeEventListener: function (type, fn) {
+          if (type === 'change' && fn) listeners.delete(fn);
+        },
+        addListener: function (fn) {
+          if (fn) listeners.add(fn);
+        },
+        removeListener: function (fn) {
+          if (fn) listeners.delete(fn);
+        },
+        dispatchEvent: function () {
+          return true;
+        },
+        _notifyIfChanged: function () {
+          var next = computeMatches();
+          if (next === lastMatches) return;
+          lastMatches = next;
+          fire(next);
+        },
+      };
+
+      var onNativeChange = function () {
+        if (overrideMode === null) {
+          proxy._notifyIfChanged();
+        }
+      };
+      if (nativeMql && typeof nativeMql.addEventListener === 'function') {
+        nativeMql.addEventListener('change', onNativeChange);
+      } else if (nativeMql && typeof nativeMql.addListener === 'function') {
+        nativeMql.addListener(onNativeChange);
+      }
+
+      proxies.push(proxy);
+      return proxy;
+    };
+  }
+
+  if (overrideMode) {
+    applyDomTheme(overrideMode);
+  }
+
+  window.addEventListener('message', function (event) {
+    if (window.parent && event.source !== window.parent) return;
+    var data = event && event.data;
+    if (!data || data.type !== 'ryugi-sidecar-theme') return;
+    if (data.mode === 'dark' || data.mode === 'light') {
+      setOverrideMode(data.mode);
+    }
+  });
+
+  function requestParentTheme() {
+    if (window.parent && window.parent !== window) {
+      try {
+        window.parent.postMessage({ type: 'ryugi-sidecar-theme-request' }, '*');
+      } catch (_) {}
+    }
+  }
+
+  requestParentTheme();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', requestParentTheme, { once: true });
+  }
+})();
+`;
+
+function injectSidecarThemeBridge(html) {
+  if (typeof html !== 'string' || !/<head\b[^>]*>/i.test(html)) return html;
+  if (html.includes('/_ryugi_sidecar/theme-bridge.js')) return html;
+  return html.replace(
+    /<head\b[^>]*>/i,
+    (match) => `${match}\n    <script src="/_ryugi_sidecar/theme-bridge.js"></script>`,
+  );
+}
+
 const HOP_BY_HOP_HEADERS = [
   'connection',
   'keep-alive',
@@ -317,6 +524,7 @@ function shellHtml({ iframeSrc, listenPort, frameNonce, conversationId, initialT
   const safeEnterBase = safeInlineJson(
     `http://127.0.0.1:${listenPort}/_ryugi_sidecar/enter?nonce=${frameNonce}`,
   );
+  const safeFrameOrigin = safeInlineJson(`http://127.0.0.1:${listenPort}`);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -343,20 +551,156 @@ function shellHtml({ iframeSrc, listenPort, frameNonce, conversationId, initialT
   <iframe src="${escapeHtmlAttr(iframeSrc)}" allow="clipboard-read; clipboard-write"></iframe>
   <script>
     (function () {
-      window.addEventListener('message', function (event) {
-        var data = event && event.data;
-        if (!data || data.type !== 'theme-change' || !data.payload) return;
-        var vars = data.payload.cssVariables;
-        if (!vars || typeof vars !== 'object') return;
-        var root = document.documentElement.style;
-        var keys = Object.keys(vars);
-        for (var i = 0; i < keys.length; i += 1) {
-          var key = keys[i];
-          if (key.indexOf('--') === 0) {
-            root.setProperty(key, String(vars[key]));
+      var themeFrame = document.querySelector('iframe');
+      var frameOrigin = ${safeFrameOrigin};
+      var lastThemeMode = null;
+
+      function parseCssRgb(raw) {
+        if (typeof raw !== 'string') return null;
+        var s = raw.trim().toLowerCase();
+        if (s.charAt(0) === '#') {
+          var h = s.slice(1);
+          if (h.length === 3) {
+            var r3 = parseInt(h[0] + h[0], 16);
+            var g3 = parseInt(h[1] + h[1], 16);
+            var b3 = parseInt(h[2] + h[2], 16);
+            if (!isNaN(r3) && !isNaN(g3) && !isNaN(b3)) return [r3, g3, b3];
+          }
+          if (h.length === 8 && parseInt(h.slice(6, 8), 16) === 0) return null;
+          if (h.length === 6 || h.length === 8) {
+            var r6 = parseInt(h.slice(0, 2), 16);
+            var g6 = parseInt(h.slice(2, 4), 16);
+            var b6 = parseInt(h.slice(4, 6), 16);
+            if (!isNaN(r6) && !isNaN(g6) && !isNaN(b6)) return [r6, g6, b6];
+          }
+          return null;
+        }
+        if (s.indexOf('rgb') === 0) {
+          var lp = s.indexOf('(');
+          var rp = s.indexOf(')', lp + 1);
+          if (lp > 0 && rp > lp) {
+            var parts = s.slice(lp + 1, rp).replaceAll('/', ' ').split(/[ ,]+/).filter(Boolean);
+            if (parts.length >= 4 && Number(parts[3]) === 0) return null;
+            if (parts.length >= 3) {
+              var rv = Number(parts[0]);
+              var gv = Number(parts[1]);
+              var bv = Number(parts[2]);
+              if (!isNaN(rv) && !isNaN(gv) && !isNaN(bv)) return [rv, gv, bv];
+            }
           }
         }
+        return null;
+      }
+
+      function inferModeFromColor(colorStr) {
+        var rgb = parseCssRgb(colorStr);
+        if (!rgb) return null;
+        var luma = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        return luma < 128 ? 'dark' : 'light';
+      }
+
+      function inferThemeMode(payload) {
+        if (payload && typeof payload === 'object') {
+          if (typeof payload.isDark === 'boolean') return payload.isDark ? 'dark' : 'light';
+          var hintKeys = ['mode', 'theme', 'appearance', 'colorScheme', 'kind', 'themeType'];
+          for (var i = 0; i < hintKeys.length; i += 1) {
+            var v = payload[hintKeys[i]];
+            if (typeof v === 'string') {
+              var low = v.toLowerCase();
+              if (low.indexOf('dark') !== -1) return 'dark';
+              if (low.indexOf('light') !== -1) return 'light';
+            }
+          }
+          var vars = payload.cssVariables;
+          if (vars && typeof vars === 'object') {
+            var bgKeys = ['--background', '--content', '--shell', '--sidebar', '--card', '--vscode-editor-background', '--vscode-sideBar-background'];
+            for (var j = 0; j < bgKeys.length; j += 1) {
+              var m = inferModeFromColor(vars[bgKeys[j]]);
+              if (m) return m;
+            }
+          }
+        }
+        if (typeof getComputedStyle === 'function') {
+          try {
+            var cs = getComputedStyle(document.documentElement);
+            var compBg = cs.getPropertyValue('--background') || cs.backgroundColor;
+            var m2 = inferModeFromColor(compBg);
+            if (m2) return m2;
+          } catch (_) {}
+        }
+        try {
+          if (
+            (document.documentElement.classList && document.documentElement.classList.contains('dark')) ||
+            (document.body && document.body.classList && document.body.classList.contains('dark'))
+          ) {
+            return 'dark';
+          }
+        } catch (_) {}
+        if (typeof window.matchMedia === 'function') {
+          try {
+            return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          } catch (_) {}
+        }
+        return 'light';
+      }
+
+      function applyShellThemeMode(mode) {
+        if (mode !== 'dark' && mode !== 'light') return;
+        lastThemeMode = mode;
+        if (document.documentElement.dataset) {
+          document.documentElement.dataset.theme = mode;
+        }
+        if (document.documentElement.style) {
+          document.documentElement.style.colorScheme = mode;
+        }
+        if (themeFrame && themeFrame.contentWindow && typeof themeFrame.contentWindow.postMessage === 'function') {
+          try {
+            themeFrame.contentWindow.postMessage({ type: 'ryugi-sidecar-theme', mode: mode }, frameOrigin);
+          } catch (_) {}
+        }
+      }
+
+      if (themeFrame && typeof themeFrame.addEventListener === 'function') {
+        themeFrame.addEventListener('load', function () {
+          applyShellThemeMode(lastThemeMode || inferThemeMode(null));
+        });
+      }
+
+      window.addEventListener('message', function (event) {
+        var data = event && event.data;
+        if (!data) return;
+        if (data.type === 'ryugi-sidecar-theme-request') {
+          if (!themeFrame || !themeFrame.contentWindow || event.source === themeFrame.contentWindow) {
+            applyShellThemeMode(lastThemeMode || inferThemeMode(null));
+          }
+          return;
+        }
+        if (data.type !== 'theme-change' || !data.payload) return;
+        var vars = data.payload.cssVariables;
+        if (vars && typeof vars === 'object') {
+          var root = document.documentElement.style;
+          var keys = Object.keys(vars);
+          for (var i = 0; i < keys.length; i += 1) {
+            var key = keys[i];
+            if (key.indexOf('--') === 0) {
+              root.setProperty(key, String(vars[key]));
+            }
+          }
+        }
+        applyShellThemeMode(inferThemeMode(data.payload));
       });
+
+      if (typeof MutationObserver === 'function') {
+        try {
+          var mo = new MutationObserver(function () {
+            var m = inferThemeMode(null);
+            if (m && m !== lastThemeMode) applyShellThemeMode(m);
+          });
+          mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+        } catch (_) {}
+      }
+
+      applyShellThemeMode(inferThemeMode(null));
 
       var convId = ${safeConv};
       if (!convId) return;
@@ -421,6 +765,7 @@ function enterHtml(target) {
 <head>
   <meta charset="utf-8">
   <title>Ryugi</title>
+  <style>:root{color-scheme:light dark}html,body{margin:0;background:transparent}</style>
 </head>
 <body>
   <script>window.location.replace(${safeTarget});</script>
@@ -446,6 +791,22 @@ const NOTICE_STYLE = `  <style>
         --card: #18181b;
         --border: #27272a;
       }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #09090b;
+      --fg: #f4f4f5;
+      --muted: #a1a1aa;
+      --card: #18181b;
+      --border: #27272a;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #fafafa;
+      --fg: #18181b;
+      --muted: #71717a;
+      --card: #ffffff;
+      --border: #e4e4e7;
     }
     * { box-sizing: border-box; }
     body {
@@ -485,6 +846,7 @@ function emptyHtml() {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ryugi</title>
+<script src="/_ryugi_sidecar/theme-bridge.js"></script>
 ${NOTICE_STYLE}</head>
 <body data-ryugi-empty-pane>
   <main>
@@ -504,6 +866,7 @@ function offlineHtml(initialConversationId = '') {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ryugi</title>
+<script src="/_ryugi_sidecar/theme-bridge.js"></script>
 ${NOTICE_STYLE}</head>
 <body>
   <main>
@@ -676,6 +1039,16 @@ function createSidecarServer({ env = process.env, upstreamCacheTtlMs = 500 } = {
       return;
     }
 
+    if (req.method === 'GET' && url.pathname === '/_ryugi_sidecar/theme-bridge.js') {
+      res.writeHead(200, {
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(THEME_BRIDGE_JS),
+        'content-type': 'application/javascript; charset=utf-8',
+      });
+      res.end(THEME_BRIDGE_JS);
+      return;
+    }
+
     // Antigravity loads sidecar UIs on plugin:// which blocks ES module CORS and loopback WS;
     // hand off through a nonce-gated same-origin page on 127.0.0.1 so Ryugi sees Sec-Fetch-Site: same-origin.
     if (req.method === 'GET' && url.pathname === '/_ryugi_sidecar/enter') {
@@ -745,6 +1118,13 @@ function createSidecarServer({ env = process.env, upstreamCacheTtlMs = 500 } = {
     delete proxyHeaders.connection;
     delete proxyHeaders['keep-alive'];
     delete proxyHeaders['proxy-connection'];
+    if (
+      req.method === 'GET' &&
+      !url.pathname.startsWith('/c/') &&
+      String(proxyHeaders.accept || '').includes('text/html')
+    ) {
+      proxyHeaders['accept-encoding'] = 'identity';
+    }
 
     if (proxyHeaders.origin !== undefined) {
       proxyHeaders.origin = rewriteLoopbackOrigin(proxyHeaders.origin, upstreamOrigin);
@@ -777,6 +1157,40 @@ function createSidecarServer({ env = process.env, upstreamCacheTtlMs = 500 } = {
         }
         if (resHeaders.location !== undefined) {
           resHeaders.location = rewriteLocation(resHeaders.location, upstream);
+        }
+        const contentType = String(resHeaders['content-type'] || '').toLowerCase();
+        const shouldInjectThemeBridge =
+          req.method === 'GET' &&
+          !url.pathname.startsWith('/c/') &&
+          upstreamRes.statusCode === 200 &&
+          contentType.includes('text/html') &&
+          !resHeaders['content-encoding'];
+        if (shouldInjectThemeBridge) {
+          const chunks = [];
+          let totalBytes = 0;
+          let overflow = false;
+          upstreamRes.on('data', (chunk) => {
+            totalBytes += chunk.length;
+            if (totalBytes > MAX_HTML_REWRITE_BYTES) {
+              overflow = true;
+            }
+            chunks.push(chunk);
+          });
+          upstreamRes.on('end', () => {
+            const raw = Buffer.concat(chunks);
+            delete resHeaders['transfer-encoding'];
+            if (overflow) {
+              resHeaders['content-length'] = raw.length;
+              res.writeHead(200, resHeaders);
+              res.end(raw);
+              return;
+            }
+            const outBuf = Buffer.from(injectSidecarThemeBridge(raw.toString('utf8')), 'utf8');
+            resHeaders['content-length'] = outBuf.length;
+            res.writeHead(200, resHeaders);
+            res.end(outBuf);
+          });
+          return;
         }
         res.writeHead(upstreamRes.statusCode || 502, resHeaders);
         upstreamRes.pipe(res);
@@ -912,7 +1326,10 @@ if (require.main === module) {
 }
 
 module.exports = {
+  THEME_BRIDGE_JS,
   createSidecarServer,
+  emptyHtml,
+  injectSidecarThemeBridge,
   offlineHtml,
   isAllowedOrigin,
   resolveLandingPath,

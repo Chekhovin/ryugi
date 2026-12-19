@@ -10,7 +10,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const {
+  THEME_BRIDGE_JS,
   createSidecarServer,
+  emptyHtml,
+  injectSidecarThemeBridge,
   isAllowedOrigin,
   resolveLandingPath,
   resolveUpstream,
@@ -1253,6 +1256,185 @@ function testOfflinePageNeverFallsBackToHubHome() {
     'once the hub is up, a waiting pane without an artifact must go to the empty pane, not the hub home',
   );
   assert.ok(page.includes('/_ryugi_sidecar/empty'), 'the waiting pane must know the empty pane');
+  assert.ok(
+    page.includes('/_ryugi_sidecar/theme-bridge.js'),
+    'offline page must load the same-origin theme bridge',
+  );
+  assert.ok(
+    emptyHtml().includes('/_ryugi_sidecar/theme-bridge.js'),
+    'empty page must load the same-origin theme bridge',
+  );
+}
+
+function testInjectSidecarThemeBridge() {
+  const sample =
+    '<!doctype html><html><head lang="en"><script>document.documentElement.dataset.theme="light"</script></head><body></body></html>';
+  const injected = injectSidecarThemeBridge(sample);
+  const bridgeIdx = injected.indexOf('/_ryugi_sidecar/theme-bridge.js');
+  const inlineIdx = injected.indexOf('document.documentElement.dataset.theme');
+  assert.ok(bridgeIdx > -1 && bridgeIdx < inlineIdx, 'theme-bridge.js must be injected before inline theme script');
+  assert.equal(injectSidecarThemeBridge(injected), injected, 'theme-bridge.js injection must be idempotent');
+  assert.equal(injectSidecarThemeBridge('plain-fragment'), 'plain-fragment', 'HTML without <head> must stay untouched');
+  assert.equal(injectSidecarThemeBridge(null), null, 'non-string input must pass through unchanged');
+}
+
+async function testSidecarThemeSyncEndToEnd() {
+  const serverDir = makeTempDir('ryugi-sidecar-theme-');
+  const env = { RYUGI_SERVER_HOME: serverDir };
+  const sampleViewerHtml =
+    '<!doctype html><html><head><meta charset="utf-8"><script>document.documentElement.dataset.theme=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"</script></head><body>ok</body></html>';
+  const upstream = http.createServer((req, res) => {
+    if (req.url === '/api/ping') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(sampleViewerHtml);
+  });
+  const sidecar = createSidecarServer({ env, upstreamCacheTtlMs: 0 });
+  try {
+    const upstreamPort = await listenServer(upstream);
+    const sidecarPort = await listenServer(sidecar);
+    fs.writeFileSync(
+      path.join(serverDir, 'server-info'),
+      JSON.stringify({ host: '127.0.0.1', port: upstreamPort, pid: process.pid }),
+    );
+
+    const bridgeRes = await httpRequest({ port: sidecarPort, reqPath: '/_ryugi_sidecar/theme-bridge.js' });
+    assert.equal(bridgeRes.statusCode, 200);
+    assert.match(bridgeRes.headers['content-type'], /^application\/javascript/);
+    assert.ok(bridgeRes.body.includes('__artideckThemeBridgeInstalled'));
+
+    const viewerRes = await httpRequest({
+      port: sidecarPort,
+      reqPath: '/document/demo',
+      headers: { Accept: 'text/html' },
+    });
+    assert.equal(viewerRes.statusCode, 200);
+    const bridgeIdx = viewerRes.body.indexOf('/_ryugi_sidecar/theme-bridge.js');
+    const inlineIdx = viewerRes.body.indexOf('document.documentElement.dataset.theme');
+    assert.ok(bridgeIdx > -1 && bridgeIdx < inlineIdx, 'proxied viewer HTML must inject theme-bridge.js before inline theme script');
+    assert.equal(Number(viewerRes.headers['content-length']), Buffer.byteLength(viewerRes.body));
+
+    const sandboxRes = await httpRequest({
+      port: sidecarPort,
+      reqPath: '/c/tok123/html/demo/index.html',
+      headers: { Accept: 'text/html' },
+    });
+    assert.equal(sandboxRes.statusCode, 200);
+    assert.ok(!sandboxRes.body.includes('/_ryugi_sidecar/theme-bridge.js'), 'sandboxed /c/ user HTML must never be mutated');
+
+    const apiRes = await httpRequest({ port: sidecarPort, reqPath: '/api/ping' });
+    assert.equal(apiRes.statusCode, 200);
+    assert.deepEqual(JSON.parse(apiRes.body), { ok: true });
+
+    // Verify shell forwards IDE theme-change to the iframe with exact loopback targetOrigin
+    const html = shellHtml({
+      iframeSrc: `http://127.0.0.1:${sidecarPort}/_ryugi_sidecar/enter?nonce=n`,
+      listenPort: sidecarPort,
+      frameNonce: 'n',
+      conversationId: '',
+      initialTarget: null,
+    });
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const posted = [];
+    let onMessage = null;
+    const frameWindow = { postMessage: (msg, origin) => posted.push({ msg, origin }) };
+    const rootStyle = { vars: {}, setProperty(k, v) { this.vars[k] = v; } };
+    const rootDataset = {};
+    vm.runInNewContext(script, {
+      document: {
+        hidden: false,
+        querySelector: () => ({ contentWindow: frameWindow, addEventListener() {} }),
+        addEventListener() {},
+        documentElement: { style: rootStyle, dataset: rootDataset },
+      },
+      window: {
+        addEventListener(type, fn) {
+          if (type === 'message') onMessage = fn;
+        },
+        matchMedia: () => ({ matches: false }),
+      },
+      encodeURIComponent,
+    });
+    assert.ok(typeof onMessage === 'function');
+    posted.length = 0;
+
+    onMessage({ data: { type: 'theme-change', payload: { cssVariables: { '--background': '#1f1f1f' } } } });
+    assert.equal(rootDataset.theme, 'dark');
+    assert.deepEqual(JSON.parse(JSON.stringify(posted.at(-1))), {
+      msg: { type: 'ryugi-sidecar-theme', mode: 'dark' },
+      origin: `http://127.0.0.1:${sidecarPort}`,
+    });
+
+    onMessage({ data: { type: 'theme-change', payload: { cssVariables: { '--background': '#ffffff' } } } });
+    assert.equal(rootDataset.theme, 'light');
+    assert.deepEqual(JSON.parse(JSON.stringify(posted.at(-1))), {
+      msg: { type: 'ryugi-sidecar-theme', mode: 'light' },
+      origin: `http://127.0.0.1:${sidecarPort}`,
+    });
+
+    // Verify theme-bridge.js proxies matchMedia, rejects spoofed sources, and respects manual artideck.theme
+    const makeBridgeEnv = (manualTheme = null) => {
+      const store = new Map();
+      const localStore = new Map();
+      if (manualTheme) localStore.set('artideck.theme', manualTheme);
+      const parentPosted = [];
+      let bridgeMsg = null;
+      const parentObj = { postMessage: (m, o) => parentPosted.push({ m, o }) };
+      const docRoot = { dataset: { theme: manualTheme || 'light' }, style: {} };
+      const win = {
+        parent: parentObj,
+        sessionStorage: {
+          getItem: (k) => (store.has(k) ? store.get(k) : null),
+          setItem: (k, v) => store.set(k, String(v)),
+          removeItem: (k) => store.delete(k),
+        },
+        localStorage: {
+          getItem: (k) => (localStore.has(k) ? localStore.get(k) : null),
+        },
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        addEventListener(type, fn) {
+          if (type === 'message') bridgeMsg = fn;
+        },
+      };
+      vm.runInNewContext(THEME_BRIDGE_JS, {
+        window: win,
+        document: { readyState: 'complete', documentElement: docRoot, addEventListener() {} },
+      });
+      return { win, docRoot, parentObj, parentPosted, bridgeMsg };
+    };
+
+    const autoEnv = makeBridgeEnv(null);
+    assert.deepEqual(JSON.parse(JSON.stringify(autoEnv.parentPosted[0])), {
+      m: { type: 'ryugi-sidecar-theme-request' },
+      o: '*',
+    });
+    const mql = autoEnv.win.matchMedia('(prefers-color-scheme: dark)');
+    assert.equal(mql.matches, false);
+    const changes = [];
+    mql.addEventListener('change', (evt) => changes.push(evt.matches));
+
+    // Spoofed non-parent message must be ignored
+    autoEnv.bridgeMsg({ source: {}, data: { type: 'ryugi-sidecar-theme', mode: 'dark' } });
+    assert.equal(mql.matches, false, 'messages from non-parent sources must be ignored');
+
+    // Legitimate parent message updates matchMedia and DOM theme
+    autoEnv.bridgeMsg({ source: autoEnv.parentObj, data: { type: 'ryugi-sidecar-theme', mode: 'dark' } });
+    assert.equal(mql.matches, true);
+    assert.deepEqual(changes, [true]);
+    assert.equal(autoEnv.docRoot.dataset.theme, 'dark');
+
+    // Explicit manual viewer theme ('light') must not be overwritten by IDE theme sync
+    const manualEnv = makeBridgeEnv('light');
+    manualEnv.bridgeMsg({ source: manualEnv.parentObj, data: { type: 'ryugi-sidecar-theme', mode: 'dark' } });
+    assert.equal(manualEnv.docRoot.dataset.theme, 'light', 'explicit localStorage artideck.theme must not be stomped');
+  } finally {
+    await closeServer(sidecar);
+    await closeServer(upstream);
+    fs.rmSync(serverDir, { recursive: true, force: true });
+  }
 }
 
 async function main() {
@@ -1262,11 +1444,13 @@ async function main() {
   testRewriteLocation();
   testRewriteLoopbackHeaders();
   testResolveLandingPath();
+  testInjectSidecarThemeBridge();
   await testLiveHttpAndWebSocketProxy();
   await testKeepAliveAndUpstreamCache();
   await testShellPollsStatusInsteadOfStreaming();
   await testEmptyPaneNeverLoadsHubHome();
   testOfflinePageNeverFallsBackToHubHome();
+  await testSidecarThemeSyncEndToEnd();
   console.info('PASS: Antigravity sidecar proxy unit and integration tests');
 }
 
