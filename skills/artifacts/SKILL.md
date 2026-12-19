@@ -105,7 +105,10 @@ ordinary thread. A message that arrived after your read stays unread. Every
 open thread gets a reply or a resolve, also one you answered in the terminal.
 
 Apply submitted human answers and choices, then record the concrete settle
-note. Drafts or withdrawn answers wait for the human. Never invent an answer or
+note. Drafts or withdrawn answers wait for the human. A round reopened for a
+correction takes back picks you already have: stop building on them until it
+is submitted again. A round that `corrects` an earlier submit names its
+`changed` groups: redo what those groups touched. Never invent an answer or
 verdict. A reject needs repaired evidence and a reply; leave it open for the
 human to pass. After an unknown write effect, read the state (`comment list
 --sections all --detail`) before retrying. After using a `changes` diff, run

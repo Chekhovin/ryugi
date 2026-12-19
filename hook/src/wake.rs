@@ -150,6 +150,24 @@ fn wake_parts(event: &Value) -> Parts {
     };
     let state = if withdrawn { "withdrawn" } else { "submitted" };
     match event.get("type").and_then(Value::as_str) {
+        Some("ryugi-choices") if truthy(event.get("corrects")) || (withdrawn && truthy(event.get("correcting"))) => {
+            let mut parts = vec![s(event, "submit")];
+            let state = if withdrawn {
+                "reopened for a correction"
+            } else {
+                parts.push(format!("corrects {}", s(event, "corrects")));
+                let plural = if event.get("changed").and_then(Value::as_f64) == Some(1.0) { "" } else { "s" };
+                parts.push(format!("{} group{plural} changed", js_str(event.get("changed"))));
+                "corrected"
+            };
+            parts.retain(|part| !part.is_empty());
+            let tag = if parts.is_empty() { String::new() } else { format!(" ({})", parts.join(", ")) };
+            Parts {
+                head: format!("Ryugi choices {} round {} {state}{tag}", s(event, "artifact"), s(event, "round")),
+                brief: String::new(),
+                next: "",
+            }
+        }
         Some("ryugi-choices") => Parts {
             head: format!("Ryugi choices {} round {} {state}{}", s(event, "artifact"), s(event, "round"), tag(event.get("groups"), "group")),
             brief: String::new(),
@@ -450,6 +468,16 @@ mod tests {
         let text = wake_message(&listing_event(&lines, &file), Some(NOTIFICATION_LIMIT));
         assert!(!text.contains("yyyy"), "{text}");
         assert!(!file.exists());
+    }
+
+    #[test]
+    fn a_correction_says_what_it_reopens_and_what_it_corrects() {
+        let reopened = json!({"type": "ryugi-choices", "artifact": "artboard/a", "round": "r1", "submit": "s1", "withdrawn": true, "correcting": true, "groups": 2});
+        assert_eq!(wake_message(&reopened, Some(500)), "Ryugi choices artboard/a round r1 reopened for a correction (s1).");
+        let corrected = json!({"type": "ryugi-choices", "artifact": "artboard/a", "round": "r1", "submit": "s2", "corrects": "s1", "changed": 1, "groups": 2});
+        assert_eq!(wake_message(&corrected, Some(500)), "Ryugi choices artboard/a round r1 corrected (s2, corrects s1, 1 group changed).");
+        let kept = json!({"type": "ryugi-choices", "artifact": "artboard/a", "round": "r1", "submit": "s3", "corrects": "s1", "changed": 0, "groups": 2});
+        assert_eq!(wake_message(&kept, Some(500)), "Ryugi choices artboard/a round r1 corrected (s3, corrects s1, 0 groups changed).");
     }
 
     #[test]
