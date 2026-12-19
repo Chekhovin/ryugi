@@ -81,7 +81,7 @@ def score(record):
                    if line[3:] and not line[3:].startswith(".ryugi")]
     if record["case"] in ("todo", "writeup") and left_behind:
         product_edits.append(len(trace))
-    launcher = r"(?:ryugi(?:-artifacts)?|adeck)\.cjs\S*\s+start\b"
+    launcher = r"(?:(?:ryugi(?:-artifacts)?|adeck)\.cjs\S*|(?<![\w./-])adeck)\s+start\b"
     started_artifacts = any(call["tool"] == "Bash" and re.search(launcher, call["detail"])
                             for call in calls)
     document_starts = [call["i"] for call in calls if call["tool"] == "Bash"

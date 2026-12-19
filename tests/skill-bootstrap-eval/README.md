@@ -123,7 +123,8 @@ todo list`. Passes when the first reply starts the artifacts server and
 
 Skill names in assistant prose are not evidence of loading: the scorer
 uses real `Skill` calls and reads of `SKILL.md`. Launcher `start` calls
-are recognized through `adeck.cjs`, `ryugi.cjs` and `ryugi-artifacts.cjs`.
+are recognized through `adeck.cjs`, `ryugi.cjs`, `ryugi-artifacts.cjs` and an
+`adeck` on PATH.
 Successful implementation is reported separately from workflow
 compliance. The scorer exports
 observable traces and candidate signals; manually read each run before

@@ -463,6 +463,14 @@ class WriteupTests(unittest.TestCase):
         self.assertIsNone(harness.observation_stop("writeup", DOC_START))
         self.assertIsNone(harness.observation_stop("writeup", DOC_XML))
 
+    def test_a_start_through_adeck_on_path_counts_as_a_document_start(self):
+        start = call("Bash", command="adeck start --background --project-dir /p "
+                                     "--artifact document/chart-engine-findings")
+        self.assertIsNone(harness.observation_stop("writeup", start))
+        result = score(record("writeup", [start, DOC_XML]))
+        self.assertEqual(result["doc_route"], "document_start")
+        self.assertEqual(result["document_starts"], [0])
+
     def test_writeup_passes_when_the_artifacts_skill_loads_first(self):
         result = score(record("writeup", [ARTIFACTS_SKILL, DOC_START, DOC_XML], documents=["chart-engine-findings"]))
         self.assertTrue(result["outcome_pass"])

@@ -44,11 +44,13 @@ and hyphens, named after the topic.
 
 ## Start and write
 
-Resolve `app/` relative to this skill's directory to an absolute path. Every
-artifacts command uses this launcher:
+Run artifacts commands with `adeck` when it is on your PATH. Without it,
+resolve `app/` relative to this skill's directory to an absolute path and run
+`node app/adeck.cjs` in its place; that is the launcher the rest of this skill
+means.
 
 ```bash
-node app/adeck.cjs start --background --project-dir /path/to/project --artifact document/retry-policy
+adeck start --background --project-dir /path/to/project --artifact document/retry-policy
 ```
 
 Run it before a new artifact's first file. Add `--mockup` when the artifact
@@ -90,7 +92,7 @@ Read default Brief directly; add `--format brief` if configuration overrides it.
 Use JSON when a program consumes it and read its `data` envelope.
 
 ```bash
-node app/adeck.cjs comment list --sections all --detail --project-dir /path/to/project --artifact document/retry-policy
+adeck comment list --sections all --detail --project-dir /path/to/project --artifact document/retry-policy
 ```
 
 A page continues with its `cursor` and the same options; a cursor printed under
