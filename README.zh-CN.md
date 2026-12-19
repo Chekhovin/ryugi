@@ -165,6 +165,8 @@ adeck /path/to/project
 
 需要 Node.js 20.12 或更高版本。安装程序会把运行时存放在 npx 缓存之外，创建 `~/.local/bin/adeck`（Windows 下是命令垫片）并打印适合你 shell 的 PATH 配置。也可以直接用 `npm install -g artideck` 安装，后续走 npm 更新。`adeck update` 会一并更新 CLI 和已安装的插件，`adeck doctor` 用来检查安装状态，`adeck uninstall` 会清理安装的文件但保留你的作品。完整命令见 [CLI 指南](docs/artifacts-cli.md)。
 
+为了统计安装数，安装程序和第一次启动 `adeck` 时各会向 Artideck Cloud 发送一次匿名记录：一个随机的安装 ID、版本号和你选的 harness，不含你本人、你的项目或作品的任何信息。设置 `ARTIDECK_TELEMETRY=0` 或 `DO_NOT_TRACK=1` 即可关闭。登录 Artideck Cloud 时，同一个安装 ID 会随登录发送并与你的账号关联，这一点不受上面的开关影响。
+
 ## 只装作品，还是用完整流程
 
 安装时向导会让你二选一：

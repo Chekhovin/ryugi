@@ -183,6 +183,12 @@ the CLI and the plugins it installed, `adeck doctor` checks the install, and `ad
 removes what it added but keeps your artifacts. The [CLI guide](docs/artifacts-cli.md) has every
 command.
 
+To count installs, the installer and the first `adeck` start each send one anonymous ping to
+Artideck Cloud: a random install id, the version and the harness you picked. Nothing about you, your
+projects or your artifacts. `ARTIDECK_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off. When you sign
+in to Artideck Cloud, the same install id goes with the sign-in and is tied to your account, whether
+or not pings are on.
+
 ## Artifacts only, or the full workflow
 
 The installer asks which one you want.
