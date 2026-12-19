@@ -398,6 +398,15 @@ omp plugin link /path/to/artideck
 
 Start a fresh OMP session after installing or updating. The package declares `"omp"` in `package.json`, exposing `skills/` and `.omp/extensions/ryugi.ts`, which adds the `route` bootstrap + OMP tool mapping the way Claude Code's SessionStart hook does (persisted once after the first user message, added again after compaction or `/clear`) and runs `adeck-hook watch pi` to deliver browser comments and choice submissions directly to the active session. Full guide: [README.omp.md](README.omp.md).
 
+## ZCode
+
+```bash
+zcode plugins marketplace add /path/to/artideck
+zcode plugins install adeck@ryugi-dev
+```
+
+Start a fresh ZCode session after installing or updating. `.zcode-plugin/plugin.json` exposes `skills/`, while ZCode loads `hooks/hooks.json` so `hooks/session-start` injects `route` + `references/zcode-tools.md` via `hookSpecificOutput.additionalContext`. Full guide: [README.zcode.md](README.zcode.md).
+
 ## Writing a new integration
 
 See [porting-to-a-new-harness.md](porting-to-a-new-harness.md).

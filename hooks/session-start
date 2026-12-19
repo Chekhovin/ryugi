@@ -33,6 +33,7 @@ if { [ -n "${ANTIGRAVITY_AGENT:-}" ] || [ -n "$env_plugin_root" ] || [ -n "$env_
   && [ -z "${CURSOR_PLUGIN_ROOT:-}" ] \
   && [ -z "${CLAUDE_PLUGIN_ROOT:-}" ] \
   && [ -z "${CLAUDE_PROJECT_DIR:-}" ] \
+  && [ -z "${ZCODE_PLUGIN_ROOT:-}" ] \
   && [ -z "${MUSE_PLUGIN_ROOT:-}" ] \
   && [ -z "${COPILOT_CLI:-}" ]; then
   is_antigravity=1
@@ -71,6 +72,11 @@ if [ "$is_antigravity" -eq 1 ]; then
   session_context="<EXTREMELY_IMPORTANT>\nYou have Artideck.\n\n**Below is the full content of your 'adeck:route' skill - your introduction to using skills. To load another skill on Antigravity, read its SKILL.md with \`read_file\`:**\n\n${route_escaped}\n</EXTREMELY_IMPORTANT>"
 else
   session_context="<EXTREMELY_IMPORTANT>\nYou have Artideck.\n\n**Below is the full content of your 'adeck:route' skill - your introduction to using skills. For all other skills, use the 'Skill' tool:**\n\n${route_escaped}\n</EXTREMELY_IMPORTANT>"
+fi
+zcode_tools_md="${skill_md%[/\\]*}/references/zcode-tools.md"
+if [ -n "${ZCODE_PLUGIN_ROOT:-}" ] && [ -r "$zcode_tools_md" ]; then
+  zcode_tools_escaped=$(escape_for_json "$(< "$zcode_tools_md")")
+  session_context="${session_context%</EXTREMELY_IMPORTANT>}\n${zcode_tools_escaped}\n</EXTREMELY_IMPORTANT>"
 fi
 
 emit_json() {
@@ -125,7 +131,7 @@ esac
 # Claude Code keeps a marketplace entry's id, so an install made before the
 # rename runs as ryugi@ryugi-dev until `adeck plugin-migrate` moves it.
 legacy_id=""
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -z "${CURSOR_PLUGIN_ROOT:-}" ] && [ -z "${COPILOT_CLI:-}" ] && [ -z "${MUSE_PLUGIN_ROOT:-}" ]; then
+if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -z "${CURSOR_PLUGIN_ROOT:-}" ] && [ -z "${ZCODE_PLUGIN_ROOT:-}" ] && [ -z "${COPILOT_CLI:-}" ] && [ -z "${MUSE_PLUGIN_ROOT:-}" ]; then
   case "$plugin_entry" in
     ryugi-artifacts-ryugi-dev) legacy_id="ryugi-artifacts@ryugi-dev" ;;
     ryugi-ryugi-dev) legacy_id="ryugi@ryugi-dev" ;;
@@ -158,7 +164,10 @@ if [ -n "$legacy_id" ]; then
   done
 fi
 
-if [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then
+if [ -n "${ZCODE_PLUGIN_ROOT:-}" ]; then
+  # ZCode sets both ZCODE_PLUGIN_ROOT and CLAUDE_PLUGIN_ROOT; match ZCode first
+  emit_json '{\n  "hookSpecificOutput": {\n    "hookEventName": "SessionStart",\n    "additionalContext": "%s"\n  }\n}\n' "$session_context"
+elif [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then
   # Cursor sets CURSOR_PLUGIN_ROOT (may also set CLAUDE_PLUGIN_ROOT)
   emit_json '{\n  "additional_context": "%s"\n}\n' "$session_context"
 elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -z "${COPILOT_CLI:-}" ] && [ -z "${MUSE_PLUGIN_ROOT:-}" ]; then
