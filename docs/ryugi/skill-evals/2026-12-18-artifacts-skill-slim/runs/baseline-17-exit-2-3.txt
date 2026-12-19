@@ -1,0 +1,2 @@
+Exit code 2 means **human action is needed**. For example, your partner has to sign in (confirm a code), follow an upgrade link, or give an answer or verdict on the page.
+It is not a plain failure (that is 1). Report what the human must do, and don't retry until they have done it.

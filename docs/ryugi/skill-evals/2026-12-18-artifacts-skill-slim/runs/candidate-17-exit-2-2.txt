@@ -1,0 +1,2 @@
+Exit code 2 means **human action is needed**: the command can't finish until your human partner does something, such as confirming a sign-in code or following an upgrade link.
+It is not a failure (that's 1); act on the printed instructions, hand the code or link to them, and continue without waiting.

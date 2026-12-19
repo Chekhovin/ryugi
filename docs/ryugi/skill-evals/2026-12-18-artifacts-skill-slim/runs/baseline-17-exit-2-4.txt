@@ -1,0 +1,2 @@
+Exit code 2 means **human action is required**: the command can't proceed until your human partner does something, such as confirming a sign-in code, following an upgrade link, or answering on the page.
+It isn't a plain failure (that's 1). Do the pending human step, then rerun the command, for example `node /skills/artifacts/app/adeck.cjs <same command and options>`.

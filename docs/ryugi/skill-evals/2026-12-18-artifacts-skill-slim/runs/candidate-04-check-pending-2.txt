@@ -1,0 +1,3 @@
+The check is **incomplete, not passed**: the artboard still needs browser evidence or a merge, so I won't call it done yet.
+Next, I restart the page so it can render, then re-run the check: `node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact artboard/plan` and `node /skills/artifacts/app/adeck.cjs check --artifact artboard/plan --project-dir /work/app`.
+If it's still pending, I'll give you the Open link to load in your browser and re-check; I'll share the link as ready only once the check comes back clean.

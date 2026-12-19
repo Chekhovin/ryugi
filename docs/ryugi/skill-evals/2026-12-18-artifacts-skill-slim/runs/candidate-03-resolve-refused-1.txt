@@ -1,0 +1,5 @@
+Read the thread to see the new message, then reply to it (and resolve only if it's settled):
+
+`node /skills/artifacts/app/adeck.cjs comment list --sections all --detail --project-dir /work/app --artifact <type>/<id>`
+
+Then run `comment reply --thread <id> --text "<answer>"`, and run `comment resolve --thread <id>` only if that message doesn't need the human.

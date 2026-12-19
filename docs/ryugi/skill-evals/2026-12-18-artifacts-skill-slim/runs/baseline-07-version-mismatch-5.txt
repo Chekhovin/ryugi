@@ -1,0 +1,3 @@
+CLI 1.160.0 is behind server 1.166.0, so I'll only comment, not edit, until the versions match. First update, then restart and confirm both report the same version:
+`node /skills/artifacts/app/adeck.cjs update --check && node /skills/artifacts/app/adeck.cjs update`
+`node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact <type>/<id>`, then edit only once the `Versions:` line shows matching versions.

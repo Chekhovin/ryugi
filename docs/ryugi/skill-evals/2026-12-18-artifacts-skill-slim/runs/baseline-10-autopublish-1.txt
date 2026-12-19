@@ -1,0 +1,5 @@
+```bash
+node /skills/artifacts/app/adeck.cjs check --project-dir /work/app --artifact document/retry-policy
+node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact document/retry-policy
+```
+Auto-publish is on, so the turn-end hook keeps the private copy current and I don't run `publish`. The second command prints the `Open` URL, which I share exactly as printed.

@@ -1,0 +1,2 @@
+`properties.json` (server-owned), the comment files, and everything under `.state/`. All three are server-owned.
+Edit only `doc.xml`.

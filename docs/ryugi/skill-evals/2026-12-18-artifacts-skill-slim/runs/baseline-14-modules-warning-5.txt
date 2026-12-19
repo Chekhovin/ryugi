@@ -1,0 +1,5 @@
+```bash
+node /skills/artifacts/app/adeck.cjs modules --project-dir /work/app
+```
+
+The output lists the module vocabulary. If any is missing, it also gives the full writing description for it. Keep unrelated project settings and module IDs as they are.

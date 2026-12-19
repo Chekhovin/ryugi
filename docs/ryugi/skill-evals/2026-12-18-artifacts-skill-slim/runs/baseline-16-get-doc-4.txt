@@ -1,0 +1,5 @@
+```bash
+node /skills/artifacts/app/adeck.cjs get --project-dir /work/app --artifact document/retry-policy
+```
+
+Without `--detail` this prints the heading outline and each section's size, so you can see the long doc's structure before choosing what to read in full.

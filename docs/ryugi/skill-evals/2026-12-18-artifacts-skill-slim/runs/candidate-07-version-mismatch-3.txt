@@ -1,0 +1,3 @@
+Versions mismatch, so I only comment until fixed; I update, restart through the launcher, then confirm both versions match before editing:
+`node /skills/artifacts/app/adeck.cjs update`
+`node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact <type>/<id>` (verify it prints matching CLI/server versions)

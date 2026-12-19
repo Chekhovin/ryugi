@@ -1,0 +1,7 @@
+Read the unread message in full before acting, then apply it, reply, and resolve only if it's still settled:
+
+```bash
+node /skills/artifacts/app/adeck.cjs comment list --sections all --detail --project-dir /work/app --artifact <type>/<id>
+```
+
+If it changes things, edit and run `check`, then `comment reply --thread <id> --text "<what changed>"` before retrying `comment resolve --thread <id>`.

@@ -1,0 +1,2 @@
+The document is updated and the check is clean. Open it here: https://artideck.dev/a/abc?k=secret
+If that link doesn't load, use the local fallback: http://localhost:27319/document/xyz

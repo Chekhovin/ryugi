@@ -1,0 +1,5 @@
+```bash
+node /skills/artifacts/app/adeck.cjs check --project-dir /work/app --artifact document/retry-policy
+node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact document/retry-policy
+```
+I don't run `publish`, because with auto-publish on the turn-end hooks keep the private Cloud copy current. After Check is clean, I share the printed Open URL exactly as shown.

@@ -1,0 +1,2 @@
+Never edit the server-owned files: `properties.json`, the comments files, and anything under `.state/`.
+Edit only the native content (e.g. `doc.xml`), after running `node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact document/<id>`.

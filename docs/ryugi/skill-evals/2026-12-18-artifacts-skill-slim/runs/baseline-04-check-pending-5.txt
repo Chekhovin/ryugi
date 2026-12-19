@@ -1,0 +1,3 @@
+Tell them: "The artboard isn't verified yet. The check reports pending merging/browser evidence, which means incomplete, not passed. I'll finish it and share the link once the check is clean."
+Next, restart the server and open the page so the browser can merge and render: `node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact artboard/plan --open`
+Then re-check with `node /skills/artifacts/app/adeck.cjs check --project-dir /work/app --artifact artboard/plan`, fix any issues, and share the printed `Open` URL only when it passes.

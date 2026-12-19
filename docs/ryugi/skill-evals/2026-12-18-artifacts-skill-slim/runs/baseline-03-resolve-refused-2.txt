@@ -1,0 +1,7 @@
+Read the thread whole to receive the new human message, then answer it before resolving (resolve only if it's settled):
+
+```bash
+node /skills/artifacts/app/adeck.cjs comment read --thread <id> --detail --project-dir /work/app --artifact <type>/<id>
+```
+
+Then `comment reply --thread <id> --text "<what changed>"`; run `comment resolve --thread <id>` only if that message doesn't need the human's further input.

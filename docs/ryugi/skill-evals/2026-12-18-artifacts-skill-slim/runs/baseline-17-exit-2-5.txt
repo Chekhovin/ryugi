@@ -1,0 +1,2 @@
+Exit code 2 means **human action is needed**: the command stopped because something only your human partner can do is pending (e.g., confirming a sign-in code, following an upgrade link, or answering a question on the page).
+Relay what it printed to them and don't retry blindly; continue once they've acted.

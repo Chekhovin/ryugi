@@ -1,0 +1,2 @@
+`properties.json`, the comment files, and everything under `.state/`. The server owns these.
+Edit only the native content (e.g. `doc.xml`), after starting it with `node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact document/<id>`.

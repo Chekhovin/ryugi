@@ -1,0 +1,2 @@
+Never edit the server-owned files: `properties.json`, the comments, and anything under `.state/`.
+Edit only the native content (e.g. `doc.xml`), taking anchors from the current file and preserving human edits and block IDs.

@@ -1,0 +1,2 @@
+Updated the document; open it here: https://artideck.dev/a/abc?k=secret
+(Fallback if that link doesn't load: http://localhost:27319/document/xyz)

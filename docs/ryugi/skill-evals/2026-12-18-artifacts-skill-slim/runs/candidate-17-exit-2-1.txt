@@ -1,0 +1,3 @@
+Exit code 2 means **human action is required**: the command can't proceed until your partner does something, such as confirming a sign-in code, following an upgrade link, or answering a choice on the page.
+It is not a failure (that's 1). Relay what's needed and don't retry blindly; after an unknown write effect, inspect state first:
+`node /skills/artifacts/app/adeck.cjs comment list --sections all --detail --project-dir /work/app --artifact <type>/<id>`

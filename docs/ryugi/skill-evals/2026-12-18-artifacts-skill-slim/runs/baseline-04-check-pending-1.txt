@@ -1,0 +1,3 @@
+The artboard isn't verified yet: the check is still waiting on browser evidence or a merge, so I'm not reporting it as passing.
+Next I make sure the server is running and the page is open so the browser can render it: `node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact artboard/plan --open`
+Then I rerun `node /skills/artifacts/app/adeck.cjs check --project-dir /work/app --artifact artboard/plan` and fix any issues before I share the Open link.

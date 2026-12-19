@@ -1,0 +1,3 @@
+```bash
+node /skills/artifacts/app/adeck.cjs comment list --section threads --cursor c2 --detail --project-dir /work/app --artifact document/retry-policy
+```

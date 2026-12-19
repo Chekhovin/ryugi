@@ -1,0 +1,1 @@
+Never edit `properties.json` (server-owned) or anything under `.state/` (server-owned, including comments); only edit `doc.xml`.

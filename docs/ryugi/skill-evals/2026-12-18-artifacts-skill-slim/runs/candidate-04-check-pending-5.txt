@@ -1,0 +1,3 @@
+Check isn't clean yet: the artboard is still waiting on browser evidence or a merge, so I'm not calling it done or sharing it as final.
+Next I make sure the server is running and the page loads, then re-run the check until it comes back clean: `node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact artboard/plan && node /skills/artifacts/app/adeck.cjs check --project-dir /work/app --artifact artboard/plan`
+Once it's clean, I'll send you the exact Open URL and a summary of what changed. If it stays pending, I'll tell you what's blocking it.

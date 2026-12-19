@@ -1,0 +1,3 @@
+The check isn't finished yet: browser evidence or merging is still pending, so I can't call the artboard ready. I'll wait for the server to finish, then re-run the check.
+`node /skills/artifacts/app/adeck.cjs check --artifact artboard/plan --project-dir /work/app`
+Once it comes back clean, I'll fix any issues it reports and then share the Open link exactly as printed.

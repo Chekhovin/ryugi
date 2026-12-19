@@ -1,0 +1,3 @@
+Check is **incomplete, not passed**: the artboard still needs the browser to merge and render it before I can confirm it. Open the link below and I'll re-check right away.
+`node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact artboard/plan` (I'll share the printed `Open` URL exactly)
+Next: `node /skills/artifacts/app/adeck.cjs check --project-dir /work/app --artifact artboard/plan`; I'll fix any issues and report only once it comes back clean.

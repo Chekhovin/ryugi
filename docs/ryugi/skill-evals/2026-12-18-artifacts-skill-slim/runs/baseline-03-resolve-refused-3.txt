@@ -1,0 +1,5 @@
+Read the thread whole to receive the new human message, then address it, reply, and resolve only if it's settled:
+
+`node /skills/artifacts/app/adeck.cjs comment read --thread <id> --detail --project-dir /work/app --artifact <type>/<id>`
+
+Then: edit and check as needed, run `comment reply --thread <id> --text "<what changed>"`, and run `comment resolve --thread <id>` only if the thread is settled.

@@ -1,0 +1,5 @@
+Read the unseen message first, address it in the artifact, reply, then resolve:
+
+`node /skills/artifacts/app/adeck.cjs comment read --thread <id> --detail --project-dir /work/app --artifact <type>/<id>`
+
+Then run `comment reply --thread <id> --text "<what changed>"` and `comment resolve --thread <id>`; if the new message raises an open question, leave the thread open.

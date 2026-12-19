@@ -1,0 +1,1 @@
+You ran `node app/adeck.cjs comment list --sections all --detail --project-dir /work/app --artifact document/retry-policy` and got the `threads` section with `cursor: c2`, saying there is more. Reply with only the next shell command.

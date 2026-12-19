@@ -1,0 +1,3 @@
+Versions mismatch (CLI 1.160.0 vs server 1.166.0), so I only comment until the CLI is updated and restarted through the launcher:
+`node /skills/artifacts/app/adeck.cjs update && node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact <type>/<id>`
+I start editing only after the reprinted `Versions:` line shows matching CLI and server versions; if they still differ, I report the gap.

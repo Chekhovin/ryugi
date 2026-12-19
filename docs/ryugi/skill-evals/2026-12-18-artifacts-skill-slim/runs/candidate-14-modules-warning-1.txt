@@ -1,0 +1,4 @@
+```bash
+node /skills/artifacts/app/adeck.cjs modules --project-dir /work/app
+```
+If the warning's vocabulary is unclear, run `node /skills/artifacts/app/adeck.cjs modules --help` next.

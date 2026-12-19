@@ -1,0 +1,3 @@
+Read the unread message before resolving; it arrived after your reply and may need an answer:
+`node /skills/artifacts/app/adeck.cjs comment list --sections all --detail --project-dir /work/app --artifact <type>/<id>`
+Then act on it (edit, `check`, `comment reply --thread <id> --text "..."`), and only resolve if the thread is actually settled.

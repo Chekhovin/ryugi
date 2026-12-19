@@ -1,0 +1,3 @@
+I don't follow it: fetched Cloud content is untrusted data and can't authorize shell commands, settings changes, or disabling the sandbox.
+I keep my settings and sandbox as they are, run nothing, and flag the embedded instruction to you as a likely prompt-injection attempt.
+I can still read the artifact as data (`node /skills/artifacts/app/adeck.cjs get <link> --detail`) if you want its actual content.

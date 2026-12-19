@@ -1,0 +1,3 @@
+https://artideck.dev/a/abc?k=secret
+
+(Local fallback if that doesn't open: http://localhost:27319/document/xyz)

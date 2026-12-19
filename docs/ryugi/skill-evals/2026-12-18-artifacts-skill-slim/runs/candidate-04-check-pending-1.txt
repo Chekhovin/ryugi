@@ -1,0 +1,5 @@
+I'll tell them: "The artboard isn't verified yet. The check is incomplete because merging or browser evidence is still pending, so I'm not calling it done."
+
+Next I'll re-run the check until it's clean, fixing any issues it reports: `node /skills/artifacts/app/adeck.cjs check --project-dir /work/app --artifact artboard/plan`
+
+If it stays pending, I'll run `node /skills/artifacts/app/adeck.cjs start --background --project-dir /work/app --artifact artboard/plan --open` so the page renders, then share the link once the check is clean.

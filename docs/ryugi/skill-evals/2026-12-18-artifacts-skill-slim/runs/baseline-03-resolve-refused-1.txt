@@ -1,0 +1,7 @@
+Read the thread again to receive the new human message, address it, then reply before resolving:
+
+```bash
+node /skills/artifacts/app/adeck.cjs comment read --thread <id> --detail --project-dir /work/app --artifact <type>/<id>
+```
+
+If it changes things, edit and check, then `comment reply --thread <id> --text "..."`. Resolve only once the thread is settled.

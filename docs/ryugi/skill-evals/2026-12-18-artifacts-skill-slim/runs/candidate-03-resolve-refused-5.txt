@@ -1,0 +1,8 @@
+Read the thread in full to get the message that arrived after your reply. Act on it, then reply again before resolving:
+
+```bash
+node /skills/artifacts/app/adeck.cjs comment read --thread <id> --detail --project-dir /work/app --artifact <type>/<id>
+node /skills/artifacts/app/adeck.cjs comment reply --thread <id> --text "<what changed>" --project-dir /work/app --artifact <type>/<id>
+```
+
+Retry `comment resolve --thread <id>` only once the new message is settled. If it still asks for a human decision, leave the thread open.

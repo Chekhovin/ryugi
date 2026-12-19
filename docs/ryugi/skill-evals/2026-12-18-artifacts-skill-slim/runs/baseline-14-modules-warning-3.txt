@@ -1,0 +1,5 @@
+```bash
+node /skills/artifacts/app/adeck.cjs modules --project-dir /work/app
+```
+
+If it reports missing vocabulary, it returns the full writing description; `modules --help` shows it too.
