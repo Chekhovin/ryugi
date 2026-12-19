@@ -1,14 +1,9 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::evidence::{review_state_key, unread_thread_count};
-use crate::text::{clip, is_uuid, join, js_str, js_trim, js_trim_end, uslice, ulen};
-
-const MAX_CONTEXT: usize = 8000;
-const MAX_HTML: usize = 600;
-const MAX_REMINDERS: usize = 600;
+use crate::text::{clip, is_uuid, js_str, js_trim, js_trim_end};
 
 fn read_json(file: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
@@ -22,321 +17,18 @@ fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
-pub fn relative(from: &Path, to: &Path) -> String {
-    let a: Vec<Component> = from.components().collect();
-    let b: Vec<Component> = to.components().collect();
-    let common = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let mut parts: Vec<String> = vec!["..".into(); a.len() - common];
-    parts.extend(b[common..].iter().map(|c| c.as_os_str().to_string_lossy().into_owned()));
-    parts.join("/")
-}
+pub const OTHERS_WAIT: Duration = Duration::from_secs(5);
 
-fn sorted_dir(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
-        .unwrap_or_default();
-    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    names
-}
-
-fn dir_entries(dir: &Path) -> Option<Vec<String>> {
-    Some(
-        std::fs::read_dir(dir)
-            .ok()?
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect(),
-    )
-}
-
-struct Mine(Option<std::collections::HashSet<String>>);
-
-impl Mine {
-    fn of(opened: Vec<String>) -> Mine {
-        let opened: std::collections::HashSet<String> = opened.into_iter().collect();
-        Mine((!opened.is_empty()).then_some(opened))
-    }
-
-    fn has(&self, artifact: &str) -> bool {
-        self.0.as_ref().is_none_or(|opened| opened.contains(artifact))
-    }
-}
-
-struct Selection {
-    file: PathBuf,
-    value: Value,
-}
-
-fn selection_files(state: &Path, mine: &Mine) -> Vec<Selection> {
-    let mut files = Vec::new();
-    for kind in dir_entries(state).unwrap_or_default() {
-        let Some(ids) = dir_entries(&state.join(&kind)) else { continue };
-        for id in ids {
-            if !mine.has(&format!("{kind}/{id}")) {
-                continue;
-            }
-            let file = state.join(&kind).join(&id).join("selection.json");
-            let Some(value) = read_json(&file) else { continue };
-            if ["selected", "tweaks", "nodes"].iter().all(|k| value.get(k).is_some_and(Value::is_array)) {
-                files.push(Selection { file, value });
-            }
-        }
-    }
-    files
-}
-
-fn arr<'a>(v: &'a Value, key: &str) -> &'a [Value] {
-    v.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
-}
-
-fn s(v: &Value, key: &str) -> String {
-    js_str(v.get(key))
-}
-
-fn where_(node: &Value) -> String {
-    format!("{} <{}> in {} at `{}`", s(node, "id"), s(node, "tag"), s(node, "file"), s(node, "path"))
-}
-
-fn change(item: &Value) -> String {
-    format!("{}: {} → {}", s(item, "property"), s(item, "from"), s(item, "value"))
-}
-
-fn clip_value(v: Option<&Value>, max: usize) -> String {
-    match v {
-        Some(Value::String(text)) => clip(text, max),
-        other => js_str(other),
-    }
-}
-
-fn named_suffix(node: &Value) -> String {
-    if truthy(node.get("name")) {
-        format!(" \"{}\"", s(node, "name"))
-    } else {
-        String::new()
-    }
-}
-
-fn typed_ids(board: &str, prompt: &str, out: &mut std::collections::HashSet<String>) {
-    let needle = format!("{board}#");
-    let mut i = 0;
-    while i <= prompt.len() {
-        let Some(found) = prompt[i..].find(&needle).map(|p| p + i) else { break };
-        let before = prompt[..found].chars().next_back();
-        let ok_before = !before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-        let after = &prompt[found + needle.len()..];
-        let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
-        if ok_before && !digits.is_empty() {
-            out.insert(format!("{board}#{digits}"));
-            i = found + needle.len() + digits.len();
-        } else {
-            i = found + prompt[found..].chars().next().map_or(1, char::len_utf8);
-        }
-    }
-}
-
-fn typed_nodes<'a>(nodes: &'a [Value], prompt: &str) -> Vec<&'a Value> {
-    let mut boards: Vec<String> = Vec::new();
-    for node in nodes {
-        let b = s(node, "board");
-        if !boards.contains(&b) {
-            boards.push(b);
-        }
-    }
-    let mut typed = std::collections::HashSet::new();
-    for board in &boards {
-        typed_ids(board, prompt, &mut typed);
-    }
-    nodes
-        .iter()
-        .filter(|n| n.get("id").and_then(Value::as_str).is_some_and(|id| typed.contains(id)))
-        .collect()
-}
-
-fn describe(session: &Path, sel: &Selection, prompt: &str, budget: usize) -> String {
-    let value = &sel.value;
-    let selected = arr(value, "selected");
-    let tweaks = arr(value, "tweaks");
-    let named = typed_nodes(arr(value, "nodes"), prompt);
-    let removed = arr(value, "removed");
-    if selected.is_empty() && tweaks.is_empty() && removed.is_empty() && named.is_empty() {
-        return String::new();
-    }
-    let mut head = vec![format!(
-        "Artboard {}, open in the viewer (updated {}):",
-        s(value, "artifact"),
-        s(value, "updatedAt")
-    )];
-    if !named.is_empty() {
-        head.push("Nodes named in this message:".into());
-        for node in &named {
-            head.push(format!("- {}{}", where_(node), named_suffix(node)));
-        }
-    }
-    let tail = format!("Full selection and node map: {}", relative(session, &sel.file));
-    let mut body = Vec::new();
-    if !selected.is_empty() {
-        let html = (budget / 2 / selected.len()).clamp(80, MAX_HTML);
-        body.push("Selected nodes:".to_string());
-        for node in selected {
-            let text = if truthy(node.get("text")) {
-                format!(" \"{}\"", clip_value(node.get("text"), 120))
-            } else {
-                String::new()
-            };
-            body.push(format!("- {}{}", where_(node), text));
-            if truthy(node.get("html")) {
-                body.push(format!("  html: {}", clip_value(node.get("html"), html)));
-            }
-            let node_tweaks = arr(node, "tweaks");
-            if !node_tweaks.is_empty() {
-                body.push(format!(
-                    "  preview tweaks: {}",
-                    node_tweaks.iter().map(change).collect::<Vec<_>>().join("; ")
-                ));
-            }
-        }
-        if truthy(value.get("more")) {
-            body.push(format!("({} more selected, listed in the file below)", s(value, "more")));
-        }
-    }
-    if !tweaks.is_empty() {
-        body.push("Preview tweaks on other nodes (not in the source yet):".into());
-        for tweak in tweaks {
-            body.push(format!("- {}: {}", where_(tweak), change(tweak)));
-        }
-    }
-    if !removed.is_empty() {
-        body.push("Deleted in the preview (still in the source; delete them there):".into());
-        for node in removed {
-            body.push(format!("- {}{}", where_(node), named_suffix(node)));
-        }
-    }
-    let head = head.join("\n");
-    let fixed = ulen(&head) + ulen(&tail) + 2;
-    let room = budget.saturating_sub(fixed);
-    let middle = body.join("\n");
-    let kept = if ulen(&middle) > room {
-        format!("{}\n(more in the file below)", uslice(&middle, room.saturating_sub(40)))
-    } else {
-        middle
-    };
-    [head, kept, tail].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n")
-}
-
-fn consumed_of(root: &Path, scope: &str, key: &str) -> Vec<String> {
-    let file = root.join(".state/agent-review").join(format!("agent-{}.json", review_state_key(scope, key)));
-    read_json(&file)
-        .and_then(|v| v.get("consumed").and_then(Value::as_array).cloned())
-        .map(|items| items.iter().filter_map(|i| i.as_str().map(str::to_string)).collect())
+pub fn others_text(project: &Path, host: &str, session: &str, wait: Duration) -> String {
+    let opened_as = if host == "omp" { "pi" } else { host };
+    let body = json!({
+        "host": host,
+        "session": session,
+        "artifacts": crate::subs::opened(project, opened_as, session),
+    });
+    crate::turn::ask_hub(project, "/api/agent/v1/session-changes", &body, wait)
+        .and_then(|reply| reply.get("text")?.as_str().map(str::to_string))
         .unwrap_or_default()
-}
-
-fn open_unread(file: &Value, consumed: &[String]) -> Option<usize> {
-    let threads: Vec<Value> = file
-        .get("threads")?
-        .as_array()?
-        .iter()
-        .filter(|t| {
-            t.get("status").and_then(Value::as_str) != Some("resolved")
-                || t.get("anchor").and_then(|a| a.get("verdict")).is_some_and(Value::is_string)
-        })
-        .cloned()
-        .collect();
-    let mut copy = file.clone();
-    copy["threads"] = Value::Array(threads);
-    unread_thread_count(Some(&copy), consumed)
-}
-
-fn comment_reminders(root: &Path, key: &str, mine: &Mine) -> String {
-    let mut waiting: Vec<(String, usize)> = Vec::new();
-    for kind in ["document", "artboard", "whiteboard", "slides", "storyboard", "report", "html", "verify"] {
-        for id in sorted_dir(&root.join(kind)) {
-            if !mine.has(&format!("{kind}/{id}")) {
-                continue;
-            }
-            let Some(file) = read_json(&root.join(kind).join(&id).join("comments.json")) else { continue };
-            if !truthy(Some(&file)) || (kind == "html" && file.get("version") != Some(&json!(1))) {
-                continue;
-            }
-            let scope = format!("{kind}/{id}");
-            let count = open_unread(&file, &consumed_of(root, &scope, key)).unwrap_or(0);
-            if count > 0 {
-                waiting.push((scope, count));
-            }
-        }
-    }
-    if waiting.is_empty() {
-        return String::new();
-    }
-    let head = "Unread comment evidence: ";
-    let mut named: Vec<String> = Vec::new();
-    for (index, (artifact, count)) in waiting.iter().enumerate() {
-        let more = waiting.len() - index - 1;
-        let mut next = named.clone();
-        next.push(format!("{artifact} ({count})"));
-        let tail = if more > 0 { format!(", and {more} more artifact(s)") } else { String::new() };
-        if ulen(head) + ulen(&next.join(", ")) + ulen(&tail) + 1 > MAX_REMINDERS {
-            break;
-        }
-        named = next;
-    }
-    let left = waiting.len() - named.len();
-    let rest = if left > 0 {
-        format!("{}{left} more artifact(s)", if named.is_empty() { "" } else { ", and " })
-    } else {
-        String::new()
-    };
-    format!("{head}{}{rest}.", named.join(", "))
-}
-
-fn edit_reminders(root: &Path, mine: &Mine) -> String {
-    let state = root.join(".state/artboard");
-    let mut waiting = Vec::new();
-    for id in sorted_dir(&root.join("artboard")) {
-        if !mine.has(&format!("artboard/{id}")) {
-            continue;
-        }
-        let Some(log) = read_json(&state.join(&id).join("edit-changes.json")) else { continue };
-        let seen = read_json(&state.join(&id).join("edit-seen.json"))
-            .and_then(|v| v.get("seq").and_then(Value::as_f64))
-            .unwrap_or(0.0);
-        let unread = log
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|entry| entry.get("seq").and_then(Value::as_f64).is_some_and(|seq| seq > seen))
-            .count();
-        if unread > 0 {
-            waiting.push(format!("artboard/{id} ({unread})"));
-        }
-    }
-    if waiting.is_empty() {
-        return String::new();
-    }
-    format!("Page source edited in the viewer since your last read of its changes: {}.", waiting.join(", "))
-}
-
-fn preview_reminders(root: &Path, key: &str, mine: &Mine) -> String {
-    let preview_root = root.parent().unwrap_or(root).join("preview");
-    let Some(mut ids) = dir_entries(&preview_root) else { return String::new() };
-    ids.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    let mut waiting = Vec::new();
-    for id in ids.into_iter().filter(|id| mine.has(&format!("preview/{id}"))) {
-        let Some(file) = read_json(&preview_root.join(&id).join("comments.json")) else { continue };
-        if !file.get("threads").is_some_and(Value::is_array) {
-            continue;
-        }
-        let scope = format!("preview/{id}");
-        let count = open_unread(&file, &consumed_of(root, &scope, key)).unwrap_or(0);
-        if count > 0 {
-            waiting.push((id, count));
-        }
-    }
-    if waiting.is_empty() {
-        return String::new();
-    }
-    let summary = waiting.iter().map(|(id, c)| format!("{id} ({c})")).collect::<Vec<_>>().join(", ");
-    format!("Unread local preview comments: {summary}.")
 }
 
 pub fn credentials_path(home: &Path) -> PathBuf {
@@ -413,130 +105,6 @@ fn auto_publish_context(project: &str, session_id: &str, launcher: &str) -> Stri
     lines.join("\n")
 }
 
-fn document_selections(session: &Path, root: &Path, budget: i64, mine: &Mine) -> Vec<String> {
-    let mut sections = Vec::new();
-    let mut left = budget;
-    for id in sorted_dir(&root.join("document")).into_iter().filter(|id| mine.has(&format!("document/{id}"))) {
-        let file = root.join(".state/document").join(&id).join("selection.json");
-        let Some(value) = read_json(&file) else { continue };
-        let Some(quote) = value.get("quote").and_then(Value::as_str).filter(|q| !q.is_empty()) else { continue };
-        let Some(block_ids) = value.get("blockIds").and_then(Value::as_array) else { continue };
-        let heading = truthy(value.get("heading"));
-        let blocks = if block_ids.is_empty() {
-            String::new()
-        } else {
-            format!("{} blocks {}", if heading { "," } else { " in" }, join(block_ids, ", "))
-        };
-        let under = if heading { format!(" under \"{}\"", s(&value, "heading")) } else { String::new() };
-        let head = format!(
-            "Document document/{id}, open in the viewer (updated {}):\nSelected{under}{blocks}:",
-            s(&value, "updatedAt")
-        );
-        let tail = format!("Full selection: {}", relative(session, &file));
-        let room = left - ulen(&head) as i64 - ulen(&tail) as i64 - 4;
-        if room < 40 {
-            break;
-        }
-        let quoted = clip(quote, room as usize).split('\n').map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n");
-        let section = [head, quoted, tail].join("\n");
-        left -= ulen(&section) as i64 + 2;
-        sections.push(section);
-    }
-    sections
-}
-
-fn element(item: &Value) -> String {
-    let mut out = format!("- {} {}", s(item, "id"), s(item, "type"));
-    if truthy(item.get("text")) {
-        out.push_str(&format!(" \"{}\"", clip_value(item.get("text"), 120)));
-    }
-    if truthy(item.get("frameId")) {
-        out.push_str(&format!(" in frame {}", s(item, "frameId")));
-    }
-    if truthy(item.get("author")) {
-        out.push_str(&format!(" · {}", s(item, "author")));
-    }
-    out
-}
-
-fn whiteboard_selections(session: &Path, root: &Path, budget: i64, mine: &Mine) -> Vec<String> {
-    let mut sections = Vec::new();
-    let mut left = budget;
-    for id in sorted_dir(&root.join(".state/whiteboard")).into_iter().filter(|id| mine.has(&format!("whiteboard/{id}"))) {
-        let file = root.join(".state/whiteboard").join(&id).join("selection.json");
-        let Some(value) = read_json(&file) else { continue };
-        let selected = arr(&value, "selected");
-        if selected.is_empty() {
-            continue;
-        }
-        let head = format!(
-            "Whiteboard whiteboard/{id}, open in the viewer (updated {}):\nSelected elements:",
-            s(&value, "updatedAt")
-        );
-        let tail = format!("Full selection: {}", relative(session, &file));
-        let room = left - ulen(&head) as i64 - ulen(&tail) as i64 - 4;
-        if room < 40 {
-            break;
-        }
-        let list = selected.iter().map(element).collect::<Vec<_>>().join("\n");
-        let section = [head, clip(&list, room as usize), tail].join("\n");
-        left -= ulen(&section) as i64 + 2;
-        sections.push(section);
-    }
-    sections
-}
-
-const PREVIEW_SELECTION_TTL_MS: u64 = 30 * 60 * 1000;
-
-fn preview_selections(session: &Path, root: &Path, budget: i64, mine: &Mine) -> Vec<String> {
-    let mut sections = Vec::new();
-    let mut left = budget;
-    let now = crate::input::now_ms();
-    for id in sorted_dir(&root.join(".state/preview")).into_iter().filter(|id| mine.has(&format!("preview/{id}"))) {
-        let file = root.join(".state/preview").join(&id).join("selection.json");
-        let Some(value) = read_json(&file) else { continue };
-        let Some(at) = value.get("updatedAt").and_then(Value::as_str).and_then(crate::ids::parse_iso) else { continue };
-        if now.saturating_sub(at) > PREVIEW_SELECTION_TTL_MS {
-            continue;
-        }
-        let Some(sel) = value.get("selected").filter(|v| v.is_object() || v.is_array()) else { continue };
-        let Some(route) = sel.get("route").and_then(Value::as_str) else { continue };
-        let mut parts = vec![route.to_string()];
-        if sel.get("kind").and_then(Value::as_str) == Some("box") && truthy(sel.get("rect")) {
-            let r = &sel["rect"];
-            parts.push(format!("box ({},{} {}x{})", s(r, "x"), s(r, "y"), s(r, "w"), s(r, "h")));
-        }
-        if let Some(selector) = sel.get("selector").and_then(Value::as_str).filter(|v| !v.is_empty()) {
-            parts.push(selector.into());
-        } else if let Some(tag) = sel.get("tag").and_then(Value::as_str).filter(|v| !v.is_empty()) {
-            parts.push(format!("<{tag}>"));
-        }
-        let source = sel.get("source").filter(|v| truthy(Some(v)));
-        if let Some(f) = source.and_then(|src| src.get("file")).and_then(Value::as_str) {
-            let line = source.and_then(|src| src.get("line"));
-            parts.push(if truthy(line) { format!("{f}:{}", js_str(line)) } else { f.into() });
-        } else if let Some(c) = source.and_then(|src| src.get("component")).and_then(Value::as_str) {
-            parts.push(format!("<{c}>"));
-        }
-        let text = match sel.get("text").and_then(Value::as_str).filter(|t| !t.is_empty()) {
-            Some(t) => format!(" \"{}\"", clip(t, 120)),
-            None => String::new(),
-        };
-        let head = format!(
-            "Local preview ({id}), open in Hub (updated {}):\nSelected: {}{text}",
-            s(&value, "updatedAt"),
-            parts.join(" · ")
-        );
-        let section = [head, format!("Full selection: {}", relative(session, &file))].join("\n");
-        if ulen(&section) as i64 + 2 > left {
-            break;
-        }
-        left -= ulen(&section) as i64 + 2;
-        sections.push(section);
-    }
-    sections
-}
-
 pub fn launcher() -> String {
     let root = env("RYUGI_PLUGIN_ROOT").map(PathBuf::from).or_else(|| {
         let exe = std::env::current_exe().ok()?;
@@ -609,61 +177,24 @@ pub fn run(args: &[String]) {
     if agy && !state.join("server-info").exists() {
         return println!("{{}}");
     }
-    let prompt = input
-        .get("prompt")
-        .and_then(Value::as_str)
-        .or_else(|| input.get("lastUserInput").and_then(Value::as_str))
-        .unwrap_or("");
     let launcher = launcher();
     let auto_publish = auto_publish_context(
         &project_text,
         session_id.as_deref().filter(|s| !s.is_empty()).unwrap_or(raw_session),
         &launcher,
     );
-    let key = if agy {
-        "Antigravity"
-    } else if env("CLAUDE_CODE_IS_COWORK").is_some() {
-        "Claude Cowork"
-    } else {
-        "Claude Code"
+    let host = match env("RYUGI_HOOK_HOST").as_deref() {
+        Some("pi") => "pi",
+        Some("omp") => "omp",
+        _ if agy => "antigravity",
+        _ => "claude",
     };
-    let host = if agy { "antigravity" } else { "claude" };
-    let mine = Mine::of(session_id.as_deref().map(|id| crate::subs::opened(&project, host, id)).unwrap_or_default());
-    let reminders = [
-        preview_reminders(&root, key, &mine),
-        comment_reminders(&root, key, &mine),
-        edit_reminders(&root, &mine),
-        auto_publish,
-    ]
-    .into_iter()
-    .filter(|r| !r.is_empty())
-    .collect::<Vec<_>>()
-    .join("\n\n");
-    let mut files = selection_files(&state, &mine);
-    files.sort_by(|a, b| s(&b.value, "updatedAt").encode_utf16().cmp(s(&a.value, "updatedAt").encode_utf16()));
-    let mut sections = Vec::new();
-    let mut left = MAX_CONTEXT as i64 - if reminders.is_empty() { 0 } else { ulen(&reminders) as i64 + 2 };
-    for entry in &files {
-        if left <= 0 {
-            break;
-        }
-        let section = describe(&session, entry, prompt, left as usize);
-        if section.is_empty() {
-            continue;
-        }
-        left -= ulen(&section) as i64 + 2;
-        sections.push(section);
-    }
-    let documents = document_selections(&session, &root, left, &mine);
-    for section in &documents {
-        left -= ulen(section) as i64 + 2;
-    }
-    sections.extend(documents);
-    sections.extend(whiteboard_selections(&session, &root, left, &mine));
-    sections.extend(preview_selections(&session, &root, left, &mine));
-    if !reminders.is_empty() {
-        sections.push(reminders);
-    }
+    let changes = session_id
+        .as_deref()
+        .filter(|id| is_uuid(id))
+        .map(|id| others_text(&project, host, id, OTHERS_WAIT))
+        .unwrap_or_default();
+    let sections: Vec<String> = [changes, auto_publish].into_iter().filter(|r| !r.is_empty()).collect();
     if sections.is_empty() {
         return empty();
     }
@@ -680,170 +211,34 @@ pub fn run(args: &[String]) {
 mod tests {
     use super::*;
 
-    fn preview_selection(t: &crate::testdir::TestDir, id: &str, age_ms: u64) {
-        let at = crate::ids::iso(crate::input::now_ms() - age_ms);
+    fn hub_at(t: &crate::testdir::TestDir, port: u16) {
         t.write(
-            &format!(".ryugi/artifacts/.state/preview/{id}/selection.json"),
-            &format!(r#"{{"artifact":"preview/{id}","updatedAt":"{at}","selected":{{"route":"/","kind":"element","selector":"button.{id}","tag":"button"}}}}"#),
-        );
-    }
-
-    fn board_edits(t: &crate::testdir::TestDir, id: &str, seqs: &[u64], seen: u64) {
-        t.write(&format!(".ryugi/artifacts/artboard/{id}/canvas.json"), "{}");
-        let entries: Vec<String> =
-            seqs.iter().map(|seq| format!(r#"{{"seq":{seq},"at":1,"changes":["removed <p> in pages/a.html"]}}"#)).collect();
-        t.write(&format!(".ryugi/artifacts/.state/artboard/{id}/edit-changes.json"), &format!("[{}]", entries.join(",")));
-        t.write(&format!(".ryugi/artifacts/.state/artboard/{id}/edit-seen.json"), &format!(r#"{{"seq":{seen}}}"#));
-    }
-
-    #[test]
-    fn unread_page_source_edits_are_named_per_board() {
-        let t = crate::testdir::TestDir::new("context-board-edits");
-        board_edits(&t, "home", &[1, 2, 3], 1);
-        board_edits(&t, "read", &[1, 2], 2);
-        board_edits(&t, "other", &[1], 0);
-        let root = t.path().join(".ryugi/artifacts");
-        let got = edit_reminders(&root, &Mine::of(vec!["artboard/home".into(), "artboard/read".into()]));
-        assert!(got.contains("artboard/home (2)"), "{got}");
-        assert!(!got.contains("artboard/read"), "{got}");
-        assert!(!got.contains("artboard/other"), "{got}");
-        assert!(edit_reminders(&root, &Mine::of(vec!["artboard/read".into()])).is_empty());
-    }
-
-    #[test]
-    fn only_a_preview_selection_from_the_last_half_hour_is_injected() {
-        let t = crate::testdir::TestDir::new("context-preview-fresh");
-        preview_selection(&t, "fresh", 60_000);
-        preview_selection(&t, "stale", 31 * 60_000);
-        preview_selection(&t, "future", 0);
-        let root = t.path().join(".ryugi/artifacts");
-        let got = preview_selections(&root, &root, 10_000, &Mine::of(vec![])).join("\n");
-        assert!(got.contains("button.fresh"), "{got}");
-        assert!(got.contains("button.future"), "{got}");
-        assert!(!got.contains("button.stale"), "{got}");
-    }
-
-    #[test]
-    fn a_preview_selection_without_a_readable_time_is_not_injected() {
-        let t = crate::testdir::TestDir::new("context-preview-undated");
-        t.write(
-            ".ryugi/artifacts/.state/preview/p1/selection.json",
-            r#"{"artifact":"preview/p1","updatedAt":"yesterday","selected":{"route":"/","selector":"button.p1"}}"#,
-        );
-        let root = t.path().join(".ryugi/artifacts");
-        assert!(preview_selections(&root, &root, 10_000, &Mine::of(vec![])).is_empty());
-    }
-
-    #[test]
-    fn relative_paths_climb_out_of_the_session() {
-        assert_eq!(relative(Path::new("/r/packages/app"), Path::new("/r/.ryugi/x.json")), "../../.ryugi/x.json");
-        assert_eq!(relative(Path::new("/r"), Path::new("/r/a/b")), "a/b");
-    }
-
-    #[test]
-    fn typed_ids_respect_word_boundaries() {
-        let mut out = std::collections::HashSet::new();
-        typed_ids("hero-2", "看看：**hero-2#5** 和 hero-2#50 xhero-2#7 _hero-2#8", &mut out);
-        let mut got: Vec<_> = out.into_iter().collect();
-        got.sort();
-        assert_eq!(got, vec!["hero-2#5", "hero-2#50"]);
-    }
-
-    fn two_artboards(t: &crate::testdir::TestDir) -> PathBuf {
-        let comments = r#"{"version":1,"threads":[{"id":"t1","anchor":{"x":1,"y":1},"status":"open","messages":[{"id":"m1","author":"human","text":"bigger","at":"2026-11-20T08:00:00.000Z"}]}]}"#;
-        for id in ["one", "two"] {
-            t.write(&format!(".ryugi/artifacts/artboard/{id}/comments.json"), comments);
-            t.write(
-                &format!(".ryugi/artifacts/.state/artboard/{id}/selection.json"),
-                &format!(r#"{{"artifact":"artboard/{id}","updatedAt":"2026-11-20T08:00:00.000Z","selected":[{{"id":"{id}#1","board":"{id}","file":"{id}.html","tag":"div","path":"body"}}],"tweaks":[],"nodes":[]}}"#),
-            );
-        }
-        t.path().join(".ryugi/artifacts")
-    }
-
-    fn reminded(root: &Path, mine: &Mine) -> String {
-        comment_reminders(root, "Claude Code", mine).lines().next().unwrap_or_default().to_string()
-    }
-
-    fn selected(root: &Path, mine: &Mine) -> Vec<String> {
-        let mut got: Vec<String> = selection_files(&root.join(".state"), mine).iter().map(|f| s(&f.value, "artifact")).collect();
-        got.sort();
-        got
-    }
-
-    #[test]
-    fn each_session_is_reminded_only_of_the_artifacts_it_opened() {
-        let t = crate::testdir::TestDir::new("context-mine");
-        let root = two_artboards(&t);
-        let one = Mine::of(vec!["artboard/one".into()]);
-        let two = Mine::of(vec!["artboard/two".into()]);
-        assert_eq!(reminded(&root, &one), "Unread comment evidence: artboard/one (1).");
-        assert_eq!(reminded(&root, &two), "Unread comment evidence: artboard/two (1).");
-        assert_eq!(selected(&root, &one), vec!["artboard/one"]);
-        assert_eq!(selected(&root, &two), vec!["artboard/two"]);
-    }
-
-    #[test]
-    fn a_session_that_opened_nothing_sees_the_whole_project() {
-        let t = crate::testdir::TestDir::new("context-all");
-        let root = two_artboards(&t);
-        let nothing = Mine::of(vec![]);
-        assert_eq!(reminded(&root, &nothing), "Unread comment evidence: artboard/one (1), artboard/two (1).");
-        assert_eq!(selected(&root, &nothing), vec!["artboard/one", "artboard/two"]);
-    }
-
-    #[test]
-    fn a_comment_reminder_names_what_waits_and_no_command() {
-        let t = crate::testdir::TestDir::new("context-no-command");
-        let root = two_artboards(&t);
-        let one = Mine::of(vec!["artboard/one".into()]);
-        assert_eq!(
-            comment_reminders(&root, "Claude Code", &one),
-            "Unread comment evidence: artboard/one (1)."
+            ".ryugi/artifacts/.state/server-info",
+            &format!(r#"{{"type":"server-started","url":"http://127.0.0.1:{port}/?key=k"}}"#),
         );
     }
 
     #[test]
-    fn an_html_page_with_unread_comments_is_named_but_its_own_data_file_is_not() {
-        let t = crate::testdir::TestDir::new("context-html");
-        t.write(
-            ".ryugi/artifacts/html/cost/comments.json",
-            r#"{"version":1,"threads":[{"id":"t1","anchor":{"route":"/","viewport":{"w":1280,"h":800},"kind":"page"},"status":"open","messages":[{"id":"m1","author":"human","text":"darker","at":"2026-12-01T08:00:00.000Z"}]}]}"#,
+    fn the_hub_is_asked_what_others_changed_for_this_session() {
+        let t = crate::testdir::TestDir::new("context-others");
+        let (port, rx) = crate::http::tests::serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 66\r\n\r\n{\"text\":\"Changed by others since you last looked:\\nartboard/home\"}",
         );
-        t.write(
-            ".ryugi/artifacts/html/guestbook/comments.json",
-            r#"{"threads":[{"id":"1","user":"Ada","body":"Nice","messages":[{"author":"human","text":"hi"}]}]}"#,
-        );
-        let root = t.path().join(".ryugi/artifacts");
-        assert_eq!(reminded(&root, &Mine::of(vec![])), "Unread comment evidence: html/cost (1).");
+        hub_at(&t, port);
+        let got = others_text(t.path(), "claude", "9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f", OTHERS_WAIT);
+        assert_eq!(got, "Changed by others since you last looked:\nartboard/home");
+        let request = String::from_utf8(rx.recv_timeout(Duration::from_secs(2)).unwrap()).unwrap();
+        assert!(request.starts_with("POST /api/agent/v1/session-changes?key=k "), "{request}");
+        assert!(request.contains(r#""host":"claude""#), "{request}");
+        assert!(request.contains(r#""session":"9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f""#), "{request}");
+        assert!(request.contains(r#""artifacts":[]"#), "{request}");
     }
 
     #[test]
-    fn a_preview_reminder_names_what_waits_and_no_command() {
-        let t = crate::testdir::TestDir::new("context-preview-no-command");
-        let root = two_artboards(&t);
-        t.write(
-            ".ryugi/preview/p1/comments.json",
-            r#"{"version":1,"threads":[{"id":"t1","anchor":{"x":1,"y":1},"status":"open","messages":[{"id":"m1","author":"human","text":"bigger","at":"2026-11-20T08:00:00.000Z"}]}]}"#,
-        );
-        assert_eq!(
-            preview_reminders(&root, "Claude Code", &Mine::of(vec![])),
-            "Unread local preview comments: p1 (1)."
-        );
-    }
-
-    #[test]
-    fn a_verdict_from_the_page_is_reminded_though_it_arrives_resolved() {
-        let t = crate::testdir::TestDir::new("context-verdict");
-        t.write(
-            ".ryugi/artifacts/artboard/check/comments.json",
-            r#"{"version":1,"threads":[{"id":"v1","anchor":{"page":"verify","x":1,"y":1,"group":"g-a","verdict":"pass"},"status":"resolved","statusBy":"human","messages":[{"id":"m1","author":"human","text":"Pass","at":"2026-12-05T09:15:58.698Z"}]},{"id":"t2","anchor":{"x":1,"y":1},"status":"resolved","messages":[{"id":"m2","author":"human","text":"done","at":"2026-12-05T09:16:00.000Z"}]}]}"#,
-        );
-        t.write(
-            ".ryugi/artifacts/verify/run/comments.json",
-            r#"{"version":1,"threads":[{"id":"v2","anchor":{"claim":"c1","verdict":"reject","hash":"abc"},"status":"resolved","messages":[{"id":"m3","author":"human","text":"still doubles","at":"2026-12-05T09:17:00.000Z"}]},{"id":"v3","anchor":{"claim":"c2","verdict":"pass","hash":"def"},"status":"resolved","messages":[{"id":"m4","author":"agent","text":"Pass","at":"2026-12-05T09:18:00.000Z"}]}]}"#,
-        );
-        let root = t.path().join(".ryugi/artifacts");
-        assert_eq!(reminded(&root, &Mine::of(vec![])), "Unread comment evidence: artboard/check (1), verify/run (1).");
+    fn a_hub_without_the_endpoint_adds_nothing() {
+        let t = crate::testdir::TestDir::new("context-old-hub");
+        let (port, _rx) = crate::http::tests::serve_once(b"HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\n{}");
+        hub_at(&t, port);
+        assert_eq!(others_text(t.path(), "claude", "9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f", OTHERS_WAIT), "");
     }
 }

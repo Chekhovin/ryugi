@@ -10,7 +10,6 @@ pub fn key_of(project: &str, artifact: &str, kind: Option<&str>) -> String {
     let kind = match kind {
         Some("ryugi-choices") => "choices",
         Some("ryugi-answers") => "answers",
-        Some("ryugi-edits") => "edits",
         _ => "comments",
     };
     format!("{project}\0{artifact}\0{kind}")

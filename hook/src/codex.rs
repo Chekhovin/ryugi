@@ -10,6 +10,9 @@ use crate::channel::{open, Options, Signal};
 use crate::queue::{Hooks, Outcome, Queue};
 use crate::text::is_uuid;
 
+// codex-bind has 5 s in all (codex-hooks.json); the bound-launcher notice must still print if the hub is slow.
+const CODEX_OTHERS_WAIT: Duration = Duration::from_secs(3);
+
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
@@ -350,7 +353,10 @@ pub fn run(mode: &str) {
                     "Ryugi artifact commands for this session must use the bound launcher below. It targets this hook session even when parent session environment variables were inherited. Keep --ryugi-session in follow-up commands.\nnode {launcher} --ryugi-session {proof}"
                 )
             });
-            let message = [route, bound].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+            let changes = (input.get("hook_event_name").and_then(Value::as_str) == Some("UserPromptSubmit"))
+                .then(|| crate::context::others_text(&ctx.project, "codex", &ctx.session, CODEX_OTHERS_WAIT))
+                .filter(|text| !text.is_empty());
+            let message = [route, bound, changes].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
             if !message.is_empty() {
                 notice(&input, &message);
             }

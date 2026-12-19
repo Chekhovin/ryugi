@@ -427,17 +427,19 @@ fn a_claude_watch_reconnects_as_the_session_its_process_moved_to() {
 }
 
 #[test]
-fn page_edit_events_point_at_changes_and_are_not_read_as_comments() {
-    let event = decorate(
-        json!({"type": "ryugi-edits", "project": "/p", "artifact": "artboard/home", "edits": 1, "changes": ["x"]}),
-        "claude",
-        "s1",
-    );
-    assert!(event["command"].as_str().unwrap().contains(" changes --artifact artboard/home --project-dir '/p'"));
-    assert!(event.get("argv").is_none());
-    assert!(event.get("deliver").is_none());
-    assert_eq!(
-        crate::queue::key_of("/p", "artboard/home", Some("ryugi-edits")),
-        "/p\0artboard/home\0edits"
-    );
+fn page_edit_events_from_an_older_hub_are_dropped_unacknowledged() {
+    let s = setup(true, None);
+    let hub = FakeHub::start(&s.socket, Mode::Welcome);
+    let (channel, rx) = collect(options(&s, Arc::default()), true);
+    until(|| hub.received().iter().any(|m| m["t"] == "hello"));
+    let edits = json!({"type": "ryugi-edits", "project": s.project, "artifact": "artboard/home", "edits": 1, "changes": ["x"]});
+    hub.send(json!({"t": "event", "id": 1, "event": edits}));
+    hub.send(json!({"t": "event", "id": 2, "event": comments(&s.project, "document/plan")}));
+    let Signal::Event(event, id) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!("expected an event") };
+    assert_eq!((event["type"].as_str(), id), (Some("ryugi-comments"), json!(2)));
+    until(|| hub.received().iter().any(|m| m["t"] == "delivered"));
+    std::thread::sleep(Duration::from_millis(100));
+    let delivered: Vec<Value> = hub.received().into_iter().filter(|m| m["t"] == "delivered").map(|m| m["id"].clone()).collect();
+    assert_eq!(delivered, vec![json!(2)]);
+    channel.close();
 }

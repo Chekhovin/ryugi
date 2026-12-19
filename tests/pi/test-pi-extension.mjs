@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -405,4 +405,67 @@ test('a Pi subscription does not guess its host from inherited or conflicting se
     /ambiguous agent session markers/,
   );
   assert.equal(hostOf({ PI_SESSION_ID: ids.PI_SESSION_ID }), 'pi');
+});
+
+test('what others changed rides along with each prompt, after the bootstrap on the first one', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pi-changes-'));
+  const log = join(dir, 'asked.log');
+  const wrapper = join(dir, 'adeck-hook');
+  writeFileSync(wrapper, "#!/bin/sh\nif [ \"$1\" = context ]; then\n  echo \"$RYUGI_HOOK_HOST $@\" >> '" + log + "'\n  cat >> '" + log + "'\n  echo \"Changed by others since you last looked:\"\n  echo \"artboard/home · human in the viewer\"\nfi\n", { mode: 0o755 });
+  const saved = { bin: process.env.RYUGI_HOOK_BIN, session: process.env.PI_SESSION_ID };
+  process.env.RYUGI_HOOK_BIN = wrapper;
+  delete process.env.PI_SESSION_ID;
+  t.after(() => {
+    for (const [key, value] of [['RYUGI_HOOK_BIN', saved.bin], ['PI_SESSION_ID', saved.session]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const beforeAgentStart = firstHandler((await loadExtension()).handlers, 'before_agent_start');
+  const session = piSession();
+  session.ctx.cwd = dir;
+  session.ctx.sessionManager.getSessionId = () => '9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f';
+
+  const first = await session.prompt(beforeAgentStart, 'hello');
+  assert.equal(first.message.customType, 'adeck-bootstrap');
+  assert.match(textOf(first.message), /Changed by others since you last looked:\nartboard\/home · human in the viewer$/);
+
+  const second = await session.prompt(beforeAgentStart, 'next');
+  assert.equal(second.message.customType, 'adeck-changes');
+  assert.equal(second.message.display, false);
+  assert.match(textOf(second.message), /^Changed by others since you last looked:/);
+
+  const asked = readFileSync(log, 'utf8');
+  assert.match(asked, /^pi context\n/);
+  assert.match(asked, /"session_id":"9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f"/);
+});
+
+test('Pi reports the files its tools touch, so its own edits are not shown back to it', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pi-events-'));
+  const log = join(dir, 'events.log');
+  const wrapper = join(dir, 'adeck-hook');
+  writeFileSync(wrapper, "#!/bin/sh\nif [ \"$1\" = event ]; then\n  line=\"$* | $(cat)\"\n  printf '%s\\n' \"$line\" >> '" + log + "'\nfi\n", { mode: 0o755 });
+  const saved = { bin: process.env.RYUGI_HOOK_BIN, session: process.env.PI_SESSION_ID };
+  process.env.RYUGI_HOOK_BIN = wrapper;
+  delete process.env.PI_SESSION_ID;
+  t.after(() => {
+    for (const [key, value] of [['RYUGI_HOOK_BIN', saved.bin], ['PI_SESSION_ID', saved.session]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const { handlers } = await loadExtension();
+  const ctx = { cwd: dir, sessionManager: { getSessionId: () => '9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f' } };
+  await firstHandler(handlers, 'tool_call')({ type: 'tool_call', toolName: 'edit', input: { path: 'a.html' } }, ctx);
+  await firstHandler(handlers, 'tool_result')({ type: 'tool_result', toolName: 'edit', input: { path: 'a.html' } }, ctx);
+  let seen = '';
+  for (let i = 0; i < 100 && (seen.match(/^event pi/gm) ?? []).length < 2; i++) {
+    await delay(20);
+    seen = existsSync(log) ? readFileSync(log, 'utf8') : '';
+  }
+  assert.match(seen, new RegExp('^event pi ' + dir + ' \\| .*"hook_event_name":"PreToolUse".*"tool_input":\\{"path":"a.html"\\}', 'm'));
+  assert.match(seen, /"hook_event_name":"PostToolUse".*"tool_name":"edit"/);
+  assert.match(seen, /"session_id":"9d2b7c11-5e3f-4a8b-8c6d-1a2b3c4d5e6f"/);
 });

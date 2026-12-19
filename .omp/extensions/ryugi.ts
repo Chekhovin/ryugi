@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -20,6 +20,26 @@ const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const EXTREMELY_IMPORTANT_MARKER = '<EXTREMELY_IMPORTANT>';
 const BOOTSTRAP_MARKER = 'adeck:route bootstrap for omp';
 const BOOTSTRAP_CUSTOM_TYPE = 'adeck-bootstrap';
+const CHANGES_CUSTOM_TYPE = 'adeck-changes';
+const CHANGES_WAIT_MS = 8_000;
+
+function changesByOthers(cwd: string | undefined, session: string | undefined): string {
+  const bin = hookBin();
+  if (!bin || !cwd || !session) return '';
+  try {
+    const run = spawnSync(bin, ['context'], {
+      input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: session, cwd }),
+      env: { ...process.env, RYUGI_HOOK_HOST: 'omp' },
+      encoding: 'utf8',
+      timeout: CHANGES_WAIT_MS,
+      windowsHide: true,
+    });
+    return run.status === 0 ? run.stdout.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 const HOOK_WAIT_MS = 60_000;
 
 const extensionDir = dirname(fileURLToPath(import.meta.url));
@@ -88,7 +108,7 @@ export default function ryugiOmpExtension(omp: ExtensionAPI) {
   });
 
   omp.on('tool_call', async (event) => report('PreToolUse', event));
-  omp.on('tool_result', async () => report('PostToolUse'));
+  omp.on('tool_result', async (event) => report('PostToolUse', event));
   omp.on('tool_approval_requested', async () => report('PermissionRequest'));
   omp.on('agent_end', async () => report('Stop'));
 
@@ -100,18 +120,22 @@ export default function ryugiOmpExtension(omp: ExtensionAPI) {
   omp.on('before_agent_start', async (event, ctx) => {
     if (event.reason === 'revive') return;
     report('UserPromptSubmit');
-    if (ctx.sessionManager.buildSessionContext().messages.some(messageContainsBootstrap)) return;
-
-    const bootstrap = getBootstrapContent();
-    if (!bootstrap) return;
-
+    const changes = changesByOthers(current?.cwd, current?.session);
+    const injected = ctx.sessionManager.buildSessionContext().messages.some(messageContainsBootstrap);
+    const bootstrap = injected ? null : getBootstrapContent();
+    if (bootstrap) {
+      return {
+        message: {
+          customType: BOOTSTRAP_CUSTOM_TYPE,
+          content: changes ? `${bootstrap}\n\n${changes}` : bootstrap,
+          display: false,
+          attribution: 'agent' as const,
+        },
+      };
+    }
+    if (!changes) return;
     return {
-      message: {
-        customType: BOOTSTRAP_CUSTOM_TYPE,
-        content: bootstrap,
-        display: false,
-        attribution: 'agent' as const,
-      },
+      message: { customType: CHANGES_CUSTOM_TYPE, content: changes, display: false, attribution: 'agent' as const },
     };
   });
 }

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -46,25 +46,72 @@ export default function ryugiPiExtension(pi: ExtensionAPI) {
     stopCommentWatch();
   });
 
+  pi.on('tool_call', async (event, ctx) => reportToolEvent('PreToolUse', ctx, event));
+  pi.on('tool_result', async (event, ctx) => reportToolEvent('PostToolUse', ctx, event));
+
   // Claude Code's SessionStart semantics: the bootstrap is persisted once, right after the first user
   // message, and replayed unchanged by every later request, so the prompt-cache prefix never moves.
   // Whether it is still in model context is read from the session itself, so a resumed session does
   // not get a second copy, and compaction and `/new`/`/resume`/`/fork` (which leave a context without
   // it) get a fresh one with the next prompt.
   pi.on('before_agent_start', async (_event, ctx) => {
+    const changes = changesByOthers(
+      ctx.cwd,
+      process.env.PI_SESSION_ID || ctx.sessionManager.getSessionId?.(),
+    );
     const injected = ctx.sessionManager
       .buildContextEntries()
       .some((entry) => entry.type === 'custom_message' && messageContainsBootstrap(entry));
-    if (injected) return;
-
-    const bootstrap = getBootstrapContent();
-    if (!bootstrap) return;
-
-    return { message: { customType: BOOTSTRAP_CUSTOM_TYPE, content: bootstrap, display: false } };
+    const bootstrap = injected ? null : getBootstrapContent();
+    if (bootstrap) {
+      const content = changes ? `${bootstrap}\n\n${changes}` : bootstrap;
+      return { message: { customType: BOOTSTRAP_CUSTOM_TYPE, content, display: false } };
+    }
+    if (changes) return { message: { customType: CHANGES_CUSTOM_TYPE, content: changes, display: false } };
   });
 }
 
 const HOOK_WAIT_MS = 60_000;
+
+function reportToolEvent(
+  name: 'PreToolUse' | 'PostToolUse',
+  ctx: ExtensionContext,
+  event: { toolName?: unknown; input?: unknown },
+) {
+  const bin = hookBin();
+  const session = process.env.PI_SESSION_ID || ctx.sessionManager.getSessionId?.();
+  if (!bin || !session || !ctx.cwd) return;
+  const input: Record<string, unknown> = { session_id: session, hook_event_name: name, cwd: ctx.cwd };
+  if (typeof event?.toolName === 'string') input.tool_name = event.toolName;
+  if (event?.input && typeof event.input === 'object') input.tool_input = event.input;
+  try {
+    const child = spawn(bin, ['event', 'pi', ctx.cwd], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
+    child.on('error', () => {});
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(JSON.stringify(input));
+  } catch {}
+}
+
+const CHANGES_CUSTOM_TYPE = 'adeck-changes';
+const CHANGES_WAIT_MS = 8_000;
+
+function changesByOthers(cwd: string | undefined, session: string | undefined): string {
+  const bin = hookBin();
+  if (!bin || !cwd || !session) return '';
+  try {
+    const run = spawnSync(bin, ['context'], {
+      input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: session, cwd }),
+      env: { ...process.env, RYUGI_HOOK_HOST: 'pi' },
+      encoding: 'utf8',
+      timeout: CHANGES_WAIT_MS,
+      windowsHide: true,
+    });
+    return run.status === 0 ? run.stdout.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 
 function executable(file: string): boolean {
   try {

@@ -347,3 +347,35 @@ test('a plugin without skills reads the bootstrap from ~/.agents/skills', async 
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('what others changed rides along with each OMP prompt, asked as the omp host', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'omp-changes-'));
+  const log = path.join(dir, 'asked.log');
+  const wrapper = path.join(dir, 'adeck-hook');
+  fs.writeFileSync(wrapper, "#!/bin/sh\nif [ \"$1\" = context ]; then\n  echo \"$RYUGI_HOOK_HOST $@\" >> '" + log + "'\n  cat >> '" + log + "'\n  echo \"Changed by others since you last looked:\"\n  echo \"artboard/home · human in the viewer\"\nfi\n", { mode: 0o755 });
+  const saved = process.env.RYUGI_HOOK_BIN;
+  process.env.RYUGI_HOOK_BIN = wrapper;
+  t.after(() => {
+    if (saved === undefined) delete process.env.RYUGI_HOOK_BIN;
+    else process.env.RYUGI_HOOK_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const handlers = await loadOmpExtension();
+  const session = ompSession();
+  session.ctx.cwd = dir;
+  session.ctx.sessionManager.getSessionId = () => '01a21376-581e-73b1-ba0f-6ff23cfc2c83';
+  session.ctx.ui = { notify() {} };
+  await handlers.get('session_start')({}, session.ctx);
+
+  const first = await session.prompt(handlers.get('before_agent_start'), 'hello');
+  assert.equal(first.message.customType, 'adeck-bootstrap');
+  assert.match(first.message.content, /artboard\/home · human in the viewer$/);
+  const second = await session.prompt(handlers.get('before_agent_start'), 'next');
+  assert.equal(second.message.customType, 'adeck-changes');
+  assert.equal(second.message.display, false);
+
+  const asked = fs.readFileSync(log, 'utf8');
+  assert.match(asked, /^omp context\n/);
+  assert.match(asked, /"session_id":"01a21376-581e-73b1-ba0f-6ff23cfc2c83"/);
+  await handlers.get('session_shutdown')?.({}, session.ctx);
+});

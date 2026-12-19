@@ -14,7 +14,7 @@ export interface ToolCall {
 
 export function hookInput(name: HubEventName, at: AgentSession, tool?: ToolCall): Record<string, unknown> {
   const input: Record<string, unknown> = { session_id: at.session, hook_event_name: name, cwd: at.cwd };
-  if (name === 'PreToolUse' && typeof tool?.toolName === 'string') {
+  if ((name === 'PreToolUse' || name === 'PostToolUse') && typeof tool?.toolName === 'string') {
     input.tool_name = tool.toolName;
     if (tool.input && typeof tool.input === 'object') input.tool_input = tool.input;
   }

@@ -155,25 +155,6 @@ fn wake_parts(event: &Value) -> Parts {
             brief: String::new(),
             next: "",
         },
-        Some("ryugi-edits") => {
-            let count = event.get("edits").and_then(Value::as_u64).unwrap_or(0);
-            let changes = event
-                .get("changes")
-                .and_then(Value::as_array)
-                .map(|list| list.iter().map(|c| flatten(&js_str(Some(c)))).collect::<Vec<_>>().join(" | "))
-                .unwrap_or_default();
-            let shown = event.get("changes").and_then(Value::as_array).map_or(0, Vec::len) as u64;
-            let brief = if count > shown { format!("{changes} (+{} more)", count - shown) } else { changes };
-            Parts {
-                head: format!(
-                    "Ryugi page edits {} ({count} change{})",
-                    s(event, "artifact"),
-                    if count == 1 { "" } else { "s" }
-                ),
-                brief,
-                next: "",
-            }
-        }
         Some("ryugi-answers") => Parts {
             head: format!("Ryugi answers {} {state}{}", s(event, "artifact"), tag(event.get("questions"), "question")),
             brief: String::new(),
@@ -475,14 +456,5 @@ mod tests {
     fn answers_name_their_submit_and_count_and_give_no_instruction() {
         let event = json!({"type": "ryugi-answers", "artifact": "document/a", "submit": "s1", "questions": 1, "command": "c"});
         assert_eq!(wake_message(&event, Some(500)), "Ryugi answers document/a submitted (s1, 1 question).");
-    }
-
-    #[test]
-    fn page_edits_name_the_board_and_inline_what_changed() {
-        let event = json!({"type": "ryugi-edits", "artifact": "artboard/home", "edits": 3, "changes": ["removed <p> in pages/a.html", "set color: red on <h1> in pages/a.html"]});
-        assert_eq!(
-            wake_message(&event, Some(500)),
-            "Ryugi page edits artboard/home (3 changes). removed <p> in pages/a.html | set color: red on <h1> in pages/a.html (+1 more)."
-        );
     }
 }

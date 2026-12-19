@@ -103,6 +103,7 @@ pub fn valid_artifact(artifact: &str) -> bool {
 fn well_formed(event: &Value) -> bool {
     event.get("project").and_then(Value::as_str).is_some_and(|p| Path::new(p).is_absolute())
         && event.get("artifact").and_then(Value::as_str).is_some_and(valid_artifact)
+        && event.get("type").and_then(Value::as_str) != Some("ryugi-edits")
 }
 
 pub fn server_home() -> PathBuf {
@@ -228,18 +229,6 @@ fn decorate(mut event: Value, host: &str, session: &str) -> Value {
     let project = event["project"].as_str().unwrap_or_default().to_string();
     let artifact = event["artifact"].as_str().unwrap_or_default().to_string();
     let section = section_for(&event);
-    if event.get("type").and_then(Value::as_str) == Some("ryugi-edits") {
-        if let Some(map) = event.as_object_mut() {
-            let command = format!(
-                "node {} changes --artifact {artifact} --project-dir {}",
-                quote(&launcher),
-                quote(&project)
-            );
-            map.insert("command".into(), json!(command));
-            map.insert("reader".into(), json!({"host": host, "session": session}));
-        }
-        return event;
-    }
     if let Some(map) = event.as_object_mut() {
         map.insert("command".into(), json!(command(&launcher, &project, &artifact, section)));
         map.insert("reader".into(), json!({"host": host, "session": session}));

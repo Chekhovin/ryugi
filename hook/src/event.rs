@@ -18,7 +18,7 @@ fn strings<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
 
 fn patch_files(text: &str, out: &mut Vec<String>) {
     for line in text.split(['\n', '\r', '\u{2028}', '\u{2029}']) {
-        let rest = ["*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: "]
+        let rest = ["*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: ", "@@:open "]
             .iter()
             .find_map(|p| line.strip_prefix(p));
         if let Some(rest) = rest.filter(|r| !r.is_empty()) {
@@ -100,7 +100,7 @@ pub fn event_from(input: &Value, host: &str, at: u64) -> Option<Value> {
     event.insert("session".into(), json!(session));
     event.insert("event".into(), json!(name));
     event.insert("at".into(), json!(at));
-    if name == "PreToolUse" {
+    if name == "PreToolUse" || name == "PostToolUse" {
         let mut paths = paths_of(input);
         paths.truncate(64);
         event.insert("paths".into(), json!(paths));
@@ -160,6 +160,7 @@ pub fn run(args: &[String]) {
         Some("antigravity") => "antigravity",
         Some("claude") => "claude",
         Some("omp") => "omp",
+        Some("pi") => "pi",
         _ => "codex",
     };
     let input = read_stdin_json(Duration::from_secs(1));
@@ -269,6 +270,20 @@ mod tests {
     fn a_rex_block_inherited_by_a_process_outside_rex_is_not_reported() {
         let detached = [proc(9, "zsh"), proc(8, "codex")];
         assert!(terminal_of(&rex_env, &detached, || Some(8)).is_none());
+    }
+
+    #[test]
+    fn an_omp_edit_names_the_files_it_opens() {
+        let input = json!({"session_id": "s", "hook_event_name": "PreToolUse", "tool_name": "edit", "cwd": "/p", "tool_input": {"input": "@@:open pages/a.html\n@@:find\nRetries: 9\n@@:rep\nRetries: 10\n@@:open /q/b.html\n@@:after\nx\n"}});
+        assert_eq!(event_from(&input, "omp", 1).unwrap()["paths"], json!(["/p/pages/a.html", "/q/b.html"]));
+    }
+
+    #[test]
+    fn a_finished_tool_names_the_files_it_wrote() {
+        let input = json!({"session_id": "s", "hook_event_name": "PostToolUse", "tool_name": "Edit", "cwd": "/p", "tool_input": {"file_path": "a.html"}});
+        let event = event_from(&input, "claude", 1).unwrap();
+        assert_eq!(event["paths"], json!(["/p/a.html"]));
+        assert_eq!(event["tool"], "Edit");
     }
 
     #[test]
